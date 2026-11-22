@@ -27,3 +27,46 @@
   text-align: right;
   font-variant-numeric: tabular-nums;
 }
+
+/* Assets and loans each get a heading row: green for what's owned, red for what's owed */
+.assets-table .asset-group-heading th {
+  padding: 16px 8px 6px;
+  border-bottom: 2px solid currentColor;
+  font-size: 13px;
+  font-weight: 600;
+  text-align: left;
+  letter-spacing: 0.02em;
+}
+
+.asset-group-own .asset-group-heading th,
+.assets-table .asset-owned {
+  color: var(--color-good);
+}
+
+.asset-group-owe .asset-group-heading th,
+.assets-table .asset-owed {
+  color: var(--color-bad);
+}
+
+.assets-table .asset-subtotal th,
+.assets-table .asset-subtotal td {
+  border-top: 1px solid var(--color-border);
+  font-weight: 600;
+  text-align: left;
+}
+
+.assets-table .asset-subtotal td.amount {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.asset-edit-name {
+  display: flex;
+  gap: 6px;
+}
+
+/* Keep amounts (and their minus sign) and dates on one line */
+.assets-table td.amount,
+.assets-table td:nth-child(3) {
+  white-space: nowrap;
+}

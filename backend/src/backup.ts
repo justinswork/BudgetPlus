@@ -72,7 +72,7 @@ export type BackupAccount = Omit<AccountInput, 'parentAccountId' | 'targetCents'
 }
 
 // The Plan tab's saved settings, and things owned or owed outside of accounts
-export type BackupAsset = { name: string; kind: AssetKind; values: AssetValue[] }
+export type BackupAsset = { name: string; kind: AssetKind; closed: boolean; values: AssetValue[] }
 export type BackupPlan = { paycheck: PaycheckPlan | null; netWorthGoal: NetWorthGoal | null; assets: BackupAsset[] }
 
 // Income sources with every amount they've had (each from its month on), plus one-off other income
@@ -268,7 +268,7 @@ function parseAssets(raw: unknown): BackupAsset[] {
       if (a.values.length > MAX_ASSET_VALUES) throw new ValidationError(`can have at most ${MAX_ASSET_VALUES} values`)
       const values = a.values.map((v: unknown) => parseAssetValue(requireObject(v))).sort((x, y) => x.date.localeCompare(y.date))
       if (new Set(values.map((v) => v.date)).size !== values.length) throw new ValidationError('has two values on the same date')
-      return { name: parseAssetName(a.name), kind: parseAssetKind(a.kind), values }
+      return { name: parseAssetName(a.name), kind: parseAssetKind(a.kind), closed: a.closed === true, values }
     } catch (error) {
       if (error instanceof ValidationError) throw new ValidationError(`Asset "${name}": ${error.message}`)
       throw error
@@ -420,7 +420,7 @@ export function createBackupStore(db: Database): BackupStore {
       const assets = await db.asset.findMany({
         where: { userId },
         orderBy: [{ kind: 'asc' }, { createdAt: 'asc' }],
-        select: { name: true, kind: true, values: { orderBy: { date: 'asc' }, select: { date: true, valueCents: true } } },
+        select: { name: true, kind: true, closed: true, values: { orderBy: { date: 'asc' }, select: { date: true, valueCents: true } } },
       })
       const categories = await db.category.findMany({
         where: { userId },
@@ -497,7 +497,7 @@ export function createBackupStore(db: Database): BackupStore {
         await tx.asset.deleteMany({ where: { userId } })
         for (const asset of backup.plan.assets) {
           await tx.asset.create({
-            data: { userId, name: asset.name, kind: asset.kind, values: { create: asset.values.map((v) => ({ date: toDay(v.date), valueCents: v.valueCents })) } },
+            data: { userId, name: asset.name, kind: asset.kind, closed: asset.closed, values: { create: asset.values.map((v) => ({ date: toDay(v.date), valueCents: v.valueCents })) } },
           })
         }
         const { paycheck, netWorthGoal } = backup.plan

@@ -214,4 +214,5 @@ export type NetWorthMonth = {
 
 // GET /api/plan/assets: things owned or owed outside of accounts, with values typed in now and then
 export type AssetKind = 'OWN' | 'OWE'
-export type Asset = { id: string; name: string; kind: AssetKind; values: { date: string; valueCents: number }[] } // oldest first
+// values oldest first; a closed one (sold, paid off) is listed apart but its values still count
+export type Asset = { id: string; name: string; kind: AssetKind; closed: boolean; values: { date: string; valueCents: number }[] }

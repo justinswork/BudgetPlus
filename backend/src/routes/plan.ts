@@ -1,7 +1,7 @@
 import { Router } from 'express'
 import { currentUser } from '../auth.ts'
 import { NotFoundError, ValidationError } from '../errors.ts'
-import { ASSET_NOT_FOUND, netWorthByMonth, parseAssetKind, parseAssetName, parseAssetValue, parseNetWorthGoal, parsePaycheckPlan, type Asset, type PlanStore } from '../plan.ts'
+import { ASSET_NOT_FOUND, type AssetChanges, netWorthByMonth, parseAssetKind, parseAssetName, parseAssetValue, parseNetWorthGoal, parsePaycheckPlan, type Asset, type PlanStore } from '../plan.ts'
 import { currentMonth, requireDate, requireIdParam, requireObject } from '../validation.ts'
 
 const found = (asset: Asset | null): Asset => {
@@ -52,14 +52,19 @@ export function createPlanRouter(store: PlanStore) {
     res.status(201).json(asset)
   })
 
-  // PATCH /api/plan/assets/:id { name?, kind? }: rename an asset or change whether it's owned or owed
+  // PATCH /api/plan/assets/:id { name?, kind?, closed? }: rename an asset, change whether it's owned
+  // or owed, or close or reopen it
   router.patch('/assets/:id', async (req, res) => {
     const id = requireIdParam(req.params.id)
     const body = requireObject(req.body)
-    const changes: { name?: string; kind?: Asset['kind'] } = {}
+    const changes: AssetChanges = {}
     if (body.name !== undefined) changes.name = parseAssetName(body.name)
     if (body.kind !== undefined) changes.kind = parseAssetKind(body.kind)
-    if (Object.keys(changes).length === 0) throw new ValidationError('Nothing to change: send a name or kind')
+    if (body.closed !== undefined) {
+      if (typeof body.closed !== 'boolean') throw new ValidationError('Closed must be true or false')
+      changes.closed = body.closed
+    }
+    if (Object.keys(changes).length === 0) throw new ValidationError('Nothing to change: send a name, kind, or closed')
     res.json(found(await store.updateAsset(currentUser(res).id, id, changes)))
   })
 

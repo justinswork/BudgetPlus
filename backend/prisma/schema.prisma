@@ -212,6 +212,8 @@ model Asset {
   userId    String       @map("user_id") @db.Uuid
   name      String
   kind      AssetKind
+  // Sold, paid off, or cashed out: listed apart, but its values still count for those months
+  closed    Boolean      @default(false)
   createdAt DateTime     @default(now()) @map("created_at")
   user      User         @relation(fields: [userId], references: [id], onDelete: Cascade)
   values    AssetValue[]

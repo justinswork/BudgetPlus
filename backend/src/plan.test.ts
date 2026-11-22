@@ -177,6 +177,7 @@ describe('/api/plan/assets', () => {
       id,
       name: 'Home',
       kind: 'OWN',
+      closed: false,
       values: [
         { date: '2026-01-01', valueCents: 30_000_000 },
         { date: '2026-11-01', valueCents: 31_500_000 },
@@ -199,6 +200,17 @@ describe('/api/plan/assets', () => {
 
     expect((await request(app).delete(`/api/plan/assets/${id}`).set(auth)).status).toBe(204)
     expect((await request(app).get('/api/plan/assets').set(auth)).body).toEqual([])
+  })
+
+  it('closes an asset and lists it after the open ones, then reopens it', async () => {
+    const app = createApp(config, fakeDependencies())
+    const car = (await request(app).post('/api/plan/assets').set(auth).send({ ...home, name: 'Car' })).body
+    await request(app).post('/api/plan/assets').set(auth).send(home)
+
+    expect((await request(app).patch(`/api/plan/assets/${car.id}`).set(auth).send({ closed: true })).body.closed).toBe(true)
+    expect((await request(app).get('/api/plan/assets').set(auth)).body.map((a: { name: string }) => a.name)).toEqual(['Home', 'Car'])
+    expect((await request(app).patch(`/api/plan/assets/${car.id}`).set(auth).send({ closed: 'yes' })).body.error).toBe('Closed must be true or false')
+    expect((await request(app).patch(`/api/plan/assets/${car.id}`).set(auth).send({ closed: false })).body.closed).toBe(false)
   })
 
   it('counts assets and loans in net worth', async () => {

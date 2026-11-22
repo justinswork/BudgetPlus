@@ -375,9 +375,9 @@ export function createFakePlanStore(
       transactions: transactions.filter((t) => t.userId === userId),
       assets: assets.filter((a) => a.userId === userId),
     }),
-    listAssets: async (userId) => assets.filter((a) => a.userId === userId).map(strip),
+    listAssets: async (userId) => assets.filter((a) => a.userId === userId).sort((a, b) => Number(a.closed) - Number(b.closed)).map(strip),
     createAsset: async (userId, { name, kind, value }) => {
-      const asset = { id: randomUUID(), userId, name, kind, values: [value] }
+      const asset = { id: randomUUID(), userId, name, kind, closed: false, values: [value] }
       assets.push(asset)
       return strip(asset)
     },

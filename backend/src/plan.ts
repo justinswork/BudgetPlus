@@ -113,7 +113,8 @@ export type NetWorthMonth = {
 export const ASSET_KINDS = ['OWN', 'OWE'] as const
 export type AssetKind = (typeof ASSET_KINDS)[number]
 export type AssetValue = { date: string; valueCents: number }
-export type Asset = { id: string; name: string; kind: AssetKind; values: AssetValue[] } // values oldest first
+// values oldest first; a closed one (sold, paid off) is listed apart but its values still count
+export type Asset = { id: string; name: string; kind: AssetKind; closed: boolean; values: AssetValue[] }
 export const ASSET_NOT_FOUND = 'Asset not found'
 export const LAST_ASSET_VALUE = "An asset needs at least one value. Remove the asset instead."
 
@@ -215,13 +216,15 @@ export type PlanStore = {
   listAssets(userId: string): Promise<Asset[]>
   createAsset(userId: string, asset: { name: string; kind: AssetKind; value: AssetValue }): Promise<Asset>
   // null when there's no such asset
-  updateAsset(userId: string, id: string, changes: { name?: string; kind?: AssetKind }): Promise<Asset | null>
+  updateAsset(userId: string, id: string, changes: AssetChanges): Promise<Asset | null>
   deleteAsset(userId: string, id: string): Promise<boolean>
   // Adds a value, or replaces the one on that date
   setAssetValue(userId: string, id: string, value: AssetValue): Promise<Asset | null>
   // Throws ValidationError (LAST_ASSET_VALUE) for an asset's only value
   deleteAssetValue(userId: string, id: string, date: string): Promise<Asset | null>
 }
+
+export type AssetChanges = { name?: string; kind?: AssetKind; closed?: boolean }
 
 // Checks a new asset or a change to one. Throws ValidationError.
 export function parseAssetValue(body: Record<string, unknown>): AssetValue {
@@ -230,8 +233,8 @@ export function parseAssetValue(body: Record<string, unknown>): AssetValue {
 export const parseAssetName = (value: unknown) => requireText(value, 'Name', 100)
 export const parseAssetKind = (value: unknown) => requireOneOf(value, 'Kind', ASSET_KINDS)
 
-const assetSelect = { id: true, name: true, kind: true, values: { select: { date: true, valueCents: true }, orderBy: { date: 'asc' as const } } }
-type AssetRow = { id: string; name: string; kind: AssetKind; values: { date: Date; valueCents: number }[] }
+const assetSelect = { id: true, name: true, kind: true, closed: true, values: { select: { date: true, valueCents: true }, orderBy: { date: 'asc' as const } } }
+type AssetRow = { id: string; name: string; kind: AssetKind; closed: boolean; values: { date: Date; valueCents: number }[] }
 const assetOf = (row: AssetRow): Asset => ({ ...row, values: row.values.map((v) => ({ date: day(v.date), valueCents: v.valueCents })) })
 const toDate = (date: string) => new Date(`${date}T00:00:00Z`)
 
@@ -274,7 +277,7 @@ export function createPlanStore(db: Database): PlanStore {
     },
 
     listAssets: async (userId) => {
-      const rows = await db.asset.findMany({ where: { userId }, select: assetSelect, orderBy: [{ kind: 'asc' }, { createdAt: 'asc' }] })
+      const rows = await db.asset.findMany({ where: { userId }, select: assetSelect, orderBy: [{ closed: 'asc' }, { kind: 'asc' }, { createdAt: 'asc' }] })
       return rows.map(assetOf)
     },
 

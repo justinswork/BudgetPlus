@@ -122,7 +122,7 @@ describe('parseBackup', () => {
       rates: { socialSecurityPercent: 6.2, medicarePercent: 1.45, filingStatus: 'SINGLE', statePercent: 4.25 },
       housingCents: null,
     }
-    const assets = [{ name: 'Home', kind: 'OWN', values: [{ date: '2024-05-01', valueCents: 30_000_000 }, { date: '2026-01-01', valueCents: 34_000_000 }] }]
+    const assets = [{ name: 'Home', kind: 'OWN', closed: false, values: [{ date: '2024-05-01', valueCents: 30_000_000 }, { date: '2026-01-01', valueCents: 34_000_000 }] }]
     const plan = { paycheck, netWorthGoal: { amountCents: 100_000_000, date: null }, assets }
 
     const backup = parseBackup({ ...valid, version: 6, categories: [], accounts, transactions: [], plan })

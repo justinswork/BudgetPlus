@@ -17,12 +17,13 @@ const home: Asset = {
   id: 'home',
   name: 'Home',
   kind: 'OWN',
+  closed: false,
   values: [
     { date: '2024-05-01', valueCents: 30_000_000 },
     { date: '2025-11-01', valueCents: 34_000_000 },
   ],
 }
-const mortgage: Asset = { id: 'mortgage', name: 'Mortgage', kind: 'OWE', values: [{ date: '2025-10-01', valueCents: 25_000_000 }] }
+const mortgage: Asset = { id: 'mortgage', name: 'Mortgage', kind: 'OWE', closed: false, values: [{ date: '2025-10-01', valueCents: 25_000_000 }] }
 
 let fetchMock: ReturnType<typeof vi.fn>
 
@@ -95,8 +96,11 @@ describe('NetWorthPage', () => {
     renderPage(months, [home, mortgage])
     const homeRow = (await screen.findByText('Home', { selector: '.asset-name' })).closest('tr')!
 
-    expect(homeRow).toHaveTextContent('Owned')
+    expect(homeRow.closest('tbody')).toHaveTextContent('Assets (what you own)')
     expect(homeRow).toHaveTextContent('$340,000.00')
+    const mortgageRow = screen.getByText('Mortgage', { selector: '.asset-name' }).closest('tr')!
+    expect(mortgageRow.closest('tbody')).toHaveTextContent('Loans (what you owe)')
+    expect(mortgageRow).toHaveTextContent('−$250,000.00')
     expect(homeRow).toHaveTextContent('Nov 1, 2025')
     expect(screen.getByText('Owned less owed').closest('tr')).toHaveTextContent('$90,000.00')
   })
@@ -111,6 +115,27 @@ describe('NetWorthPage', () => {
     await vi.waitFor(() => expect(sent('PUT')).toHaveLength(1))
     expect(sent('PUT')[0]).toEqual(['/api/plan/assets/home/values', { date: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/), valueCents: 35_000_000 }])
     expect(sent('PATCH')).toEqual([])
+  })
+
+  it('closes a loan, setting it to $0 as of today', async () => {
+    vi.stubGlobal('confirm', vi.fn(() => true))
+    renderPage(months, [home, mortgage])
+    fireEvent.click(await screen.findByRole('button', { name: 'Close Mortgage' }))
+
+    await vi.waitFor(() => expect(sent('PUT')).toHaveLength(1))
+    expect(sent('PATCH')).toEqual([['/api/plan/assets/mortgage', { closed: true }]])
+    expect(sent('PUT')[0]).toEqual(['/api/plan/assets/mortgage/values', { date: expect.any(String), valueCents: 0 }])
+  })
+
+  it('lists closed ones apart, and reopens one', async () => {
+    renderPage(months, [home, { ...mortgage, closed: true, values: [...mortgage.values, { date: '2026-01-01', valueCents: 0 }] }])
+    const closedCard = within(await screen.findByRole('region', { name: 'Closed assets and loans' }))
+
+    expect(closedCard.getByText('Mortgage')).toBeInTheDocument()
+    expect(screen.getByText('Owned less owed').closest('tr')).toHaveTextContent('$340,000.00')
+    fireEvent.click(closedCard.getByRole('button', { name: 'Reopen Mortgage' }))
+
+    await vi.waitFor(() => expect(sent('PATCH')).toEqual([['/api/plan/assets/mortgage', { closed: false }]]))
   })
 
   it('shows past values and removes one', async () => {
