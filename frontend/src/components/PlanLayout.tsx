@@ -1,7 +1,10 @@
 import { NavLink, Outlet } from 'react-router'
 import './PageBand.css'
 
-const tabs = [{ to: '/plan/paycheck', label: 'Paycheck' }]
+const tabs = [
+  { to: '/plan/paycheck', label: 'Paycheck' },
+  { to: '/plan/net-worth', label: 'Net worth' },
+]
 
 // The Plan tab: looking ahead (and back) beyond one month, with a tab for each tool
 export function PlanLayout() {

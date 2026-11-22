@@ -1,0 +1,36 @@
+/* Net worth: three numbers on top, then the chart */
+
+.worth-tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 16px;
+  margin-bottom: 24px;
+}
+
+.worth-tiles .card {
+  margin-bottom: 0;
+}
+
+.worth-tile-label {
+  color: var(--color-muted);
+  font-size: 14px;
+}
+
+.worth-tile-value {
+  font-size: 26px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.worth-owe {
+  font-size: 18px;
+  font-weight: 400;
+}
+
+.worth-up {
+  color: var(--color-good);
+}
+
+.worth-down {
+  color: var(--color-bad);
+}
