@@ -6,6 +6,9 @@ A personal budgeting web app that treats **bills** and **expenses** differently.
 - **Expenses** (groceries, gas) have a spending limit and show green when under, red when over.
 - **Bills that aren't monthly** (car insurance) are saved for a little each month, so they never
   catch you off guard.
+- **Plan** looks beyond one month: a paycheck calculator that compares "what if" salaries, net
+  worth over time, a sandbox forecast for "can I afford this today?", and goals for buckets and
+  net worth.
 
 Built with React, Express, PostgreSQL, and Firebase sign-in by Justin King.
 
