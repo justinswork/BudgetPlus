@@ -54,7 +54,6 @@ describe('netWorthByMonth', () => {
       { date: '2026-09-15', amountCents: 30000, accountId: 'checking', transferAccountId: null }, // spent
       { date: '2026-10-05', amountCents: 5000, accountId: 'card', transferAccountId: null }, // on the card
       { date: '2026-10-25', amountCents: 25000, accountId: 'checking', transferAccountId: 'card' }, // paid it off
-      { date: '2026-08-01', amountCents: 999, accountId: 'checking', transferAccountId: null }, // before the start
     ]
 
     expect(netWorthByMonth([checking, card], transactions, '2026-11')).toEqual([
@@ -66,6 +65,20 @@ describe('netWorthByMonth', () => {
 
   it('counts a card balance as a debt until it is paid', () => {
     expect(netWorthByMonth([checking, card], [], '2026-10').at(-1)).toEqual({ month: '2026-10', assetsCents: 100000, debtsCents: 20000, netWorthCents: 80000 })
+  })
+
+  it('works backward from the starting balance through transactions before the start date', () => {
+    const transactions = [
+      { date: '2026-07-10', amountCents: 40000, accountId: 'checking', transferAccountId: null }, // spent $400 in July
+      { date: '2026-08-20', amountCents: 10000, accountId: 'checking', transferAccountId: null }, // and $100 in August
+      { date: '2026-09-15', amountCents: 30000, accountId: 'checking', transferAccountId: null }, // after the start
+    ]
+
+    expect(netWorthByMonth([checking], transactions, '2026-09').map((m) => [m.month, m.netWorthCents])).toEqual([
+      ['2026-07', 110000], // $1,000 at the start of September, plus the $100 and $400 spent before it, less July's $400
+      ['2026-08', 100000],
+      ['2026-09', 70000],
+    ])
   })
 
   it('is empty without accounts', () => {

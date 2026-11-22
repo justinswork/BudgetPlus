@@ -122,19 +122,35 @@ const lastDay = (month: string) => {
   return `${month}-${String(new Date(Date.UTC(y, m, 0)).getUTCDate()).padStart(2, '0')}`
 }
 
-// What every account held at the end of each month, from the first account's start through
-// `through`. An account counts from the month its starting balance is from. Balances below zero
-// (a card's) are debts; above zero, assets. Closed accounts count for as long as they had money.
+// What every account held at the end of each month, from the earliest start or transaction through
+// `through`. From its start date on, an account's balance follows the same rule as balanceOf.
+// Before it, the balance is worked backward from the starting balance through the transactions
+// recorded before then (like an account started this year with years of imported history).
+// An account counts from its start date or first transaction, whichever is earlier. Balances below
+// zero (a card's) are debts; above zero, assets.
 export function netWorthByMonth(accounts: WorthAccount[], transactions: WorthTransaction[], through: string): NetWorthMonth[] {
   if (accounts.length === 0) return []
-  const first = accounts.map((a) => a.startDate.slice(0, 7)).sort()[0]
   const sorted = [...transactions].sort((a, b) => a.date.localeCompare(b.date))
   const byId = new Map(accounts.map((a) => [a.id, a]))
-  // Each account's balance so far, built up one transaction at a time (the same rule as balanceOf)
+  // When each account first counts, and what it held before any transaction: its starting balance
+  // less everything that happened before its start date
+  const opened = new Map(accounts.map((a) => [a.id, a.startDate]))
   const balances = new Map(accounts.map((a) => [a.id, a.startingBalanceCents]))
-  const apply = (id: string | null, date: string, cents: number) => {
-    const account = id ? byId.get(id) : undefined
-    if (account && date >= account.startDate) balances.set(account.id, balances.get(account.id)! + cents)
+  const effects = (t: WorthTransaction): [string | null, number][] => [
+    [t.accountId, -t.amountCents],
+    [t.transferAccountId, t.amountCents],
+  ]
+  for (const t of sorted) {
+    for (const [id, cents] of effects(t)) {
+      const account = id ? byId.get(id) : undefined
+      if (!account) continue
+      if (t.date < opened.get(account.id)!) opened.set(account.id, t.date)
+      if (t.date < account.startDate) balances.set(account.id, balances.get(account.id)! - cents)
+    }
+  }
+  const first = [...opened.values()].sort()[0].slice(0, 7)
+  const apply = (id: string | null, cents: number) => {
+    if (id && balances.has(id)) balances.set(id, balances.get(id)! + cents)
   }
   const months: NetWorthMonth[] = []
   let next = 0
@@ -142,13 +158,12 @@ export function netWorthByMonth(accounts: WorthAccount[], transactions: WorthTra
     const end = lastDay(month)
     for (; next < sorted.length && sorted[next].date <= end; next++) {
       const t = sorted[next]
-      apply(t.accountId, t.date, -t.amountCents)
-      apply(t.transferAccountId, t.date, t.amountCents)
+      for (const [id, cents] of effects(t)) apply(id, cents)
     }
     let assets = 0
     let debts = 0
     for (const account of accounts) {
-      if (account.startDate > end) continue
+      if (opened.get(account.id)! > end) continue
       const balance = balances.get(account.id)!
       if (balance >= 0) assets += balance
       else debts -= balance
