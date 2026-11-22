@@ -7,6 +7,7 @@ import { AccountsPage } from './pages/AccountsPage'
 import { BillsPage } from './pages/BillsPage'
 import { BudgetSetupPage } from './pages/BudgetSetupPage'
 import { DashboardPage } from './pages/DashboardPage'
+import { ForecastPage } from './pages/ForecastPage'
 import { NetWorthPage } from './pages/NetWorthPage'
 import { PaycheckPage } from './pages/PaycheckPage'
 import { SettingsPage } from './pages/SettingsPage'
@@ -39,6 +40,7 @@ function App() {
           <Route index element={<Navigate to="paycheck" replace />} />
           <Route path="paycheck" element={<PaycheckPage />} />
           <Route path="net-worth" element={<NetWorthPage />} />
+          <Route path="forecast" element={<ForecastPage />} />
         </Route>
         <Route path="budget-setup" element={<BudgetSetupPage />} />
         <Route path="settings" element={<SettingsPage />} />

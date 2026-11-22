@@ -15,10 +15,12 @@ type Props = {
   onClose?: () => void
   // Extra buttons beside the heading, like import and export
   actions?: ReactNode
+  // The heading; "Add a transaction" if left out
+  title?: string
 }
 
 // Form for adding a transaction, or a transfer between accounts.
-export function TransactionForm({ categories, accounts, incomeSources, onSave, defaultDate, onClose, actions }: Props) {
+export function TransactionForm({ categories, accounts, incomeSources, onSave, defaultDate, onClose, actions, title = 'Add a transaction' }: Props) {
   const [date, setDate] = useState(defaultDate ?? today())
   const [description, setDescription] = useState('')
   // '' until picked: then the first account (bank accounts come first)
@@ -56,9 +58,9 @@ export function TransactionForm({ categories, accounts, incomeSources, onSave, d
   }
 
   return (
-    <form className="card" onSubmit={handleSubmit} aria-label="Add a transaction">
+    <form className="card" onSubmit={handleSubmit} aria-label={title}>
       <div className="form-card-top">
-        <h2>Add a transaction</h2>
+        <h2>{title}</h2>
         {actions && <div className="page-actions">{actions}</div>}
       </div>
       <div className="form-row">

@@ -17,6 +17,7 @@ export const flipForCard = (type: AccountType, cents: number) => (showsOwed(type
 // "$1,250.00", "-$2,112.30" for a bucket below zero, "$240.00 owed" for a card
 export function formatBalance(type: AccountType, cents: number): string {
   if (!showsOwed(type)) return formatCents(cents)
-  if (cents <= 0) return `${formatCents(-cents)} owed`
+  if (cents === 0) return formatCents(0)
+  if (cents < 0) return `${formatCents(-cents)} owed`
   return `${formatCents(cents)} credit`
 }
