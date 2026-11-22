@@ -11,10 +11,10 @@ const otherAuth = { Authorization: `Bearer ${OTHER_USER_TOKEN}` }
 
 const plan: PaycheckPlan = {
   scenarios: [
-    { name: 'Current', salaryCents: 101_000_00, paychecksPerYear: 24, traditional401kPercent: 0, roth401kPercent: 5 },
-    { name: 'New job', salaryCents: 140_000_00, paychecksPerYear: 26, traditional401kPercent: 3, roth401kPercent: 2.5 },
+    { name: 'Current', salaryCents: 101_000_00, paychecksPerYear: 24, traditional401kPercent: 0, roth401kPercent: 5, insuranceCents: 0 },
+    { name: 'New job', salaryCents: 140_000_00, paychecksPerYear: 26, traditional401kPercent: 3, roth401kPercent: 2.5, insuranceCents: 0 },
   ],
-  rates: { socialSecurityPercent: 6.2, medicarePercent: 1.5314, federalPercent: 15, statePercent: 4.25 },
+  rates: { socialSecurityPercent: 6.2, medicarePercent: 1.5314, filingStatus: 'SINGLE', statePercent: 4.25 },
   housingCents: 241300,
 }
 
@@ -34,8 +34,10 @@ describe('parsePaycheckPlan', () => {
     ['too many salaries', { ...plan, scenarios: Array(7).fill(scenario) }, 'A paycheck plan can compare at most 6 salaries'],
     ['a salary in dollars', { ...plan, scenarios: [{ ...scenario, salaryCents: 1010.5 }] }, 'Salary 1: Salary must be a whole number of cents'],
     ['an odd pay schedule', { ...plan, scenarios: [{ ...scenario, paychecksPerYear: 10 }] }, 'Salary 1: Paychecks per year must be one of'],
-    ['401(k) over 100%', { ...plan, scenarios: [{ ...scenario, traditional401kPercent: 60, roth401kPercent: 50 }] }, "Salary 1: 401(k) contributions can't add up to more than 100%"],
-    ['a rate over 100%', { ...plan, rates: { ...plan.rates, federalPercent: 120 } }, 'Federal must be a percent from 0 to 100'],
+    ['negative insurance', { ...plan, scenarios: [{ ...scenario, insuranceCents: -100 }] }, 'Salary 1: Insurance must be a whole number of cents, zero or more'],
+    ['401(k) over 100%', { ...plan, scenarios: [{ ...scenario, traditional401kPercent: 60, roth401kPercent: 50, insuranceCents: 0 }] }, "Salary 1: 401(k) contributions can't add up to more than 100%"],
+    ['a rate over 100%', { ...plan, rates: { ...plan.rates, statePercent: 120 } }, 'State must be a percent from 0 to 100'],
+    ['an unknown filing status', { ...plan, rates: { ...plan.rates, filingStatus: 'WIDOWED' } }, 'Filing status must be one of: SINGLE, JOINT, HEAD'],
     ['a rate with too many decimals', { ...plan, rates: { ...plan.rates, medicarePercent: 1.53145 } }, 'Medicare can have at most four decimal places'],
     ['a blank name', { ...plan, scenarios: [{ ...scenario, name: ' ' }] }, 'Salary 1: Name'],
   ])('rejects %s', (_case, raw, message) => {

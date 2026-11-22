@@ -16,15 +16,20 @@ export type PaycheckScenario = {
   name: string
   salaryCents: number // per year, before anything comes out
   paychecksPerYear: PaychecksPerYear
-  traditional401kPercent: number // of each check, before taxes in real life; here a flat share
+  traditional401kPercent: number // of each check, taken out before income tax
   roth401kPercent: number
+  insuranceCents: number // health insurance and the like, each check, taken out before all taxes
 }
 
-// Flat shares of each check, as percents (7.65 = 7.65%)
+export const FILING_STATUSES = ['SINGLE', 'JOINT', 'HEAD'] as const
+export type FilingStatus = (typeof FILING_STATUSES)[number]
+
+// Flat shares of each check, as percents (7.65 = 7.65%). Federal tax isn't a flat share: the app
+// works it out from the tax brackets for the filing status.
 export type PaycheckRates = {
   socialSecurityPercent: number
   medicarePercent: number
-  federalPercent: number
+  filingStatus: FilingStatus
   statePercent: number
 }
 
@@ -74,6 +79,8 @@ export function parsePaycheckPlan(raw: unknown): PaycheckPlan {
         paychecksPerYear: Number(requireOneOf(String(s.paychecksPerYear), 'Paychecks per year', PAYCHECKS_PER_YEAR.map(String))) as PaychecksPerYear,
         traditional401kPercent: traditional,
         roth401kPercent: roth,
+        // Plans saved before insurance was added have none
+        insuranceCents: s.insuranceCents === undefined ? 0 : requireWholeCents(s.insuranceCents, 'Insurance'),
       }
     } catch (error) {
       if (error instanceof ValidationError) throw new ValidationError(`Salary ${index + 1}: ${error.message}`)
@@ -84,7 +91,8 @@ export function parsePaycheckPlan(raw: unknown): PaycheckPlan {
   const rates = {
     socialSecurityPercent: requireRate(r.socialSecurityPercent, 'Social Security'),
     medicarePercent: requireRate(r.medicarePercent, 'Medicare'),
-    federalPercent: requireRate(r.federalPercent, 'Federal'),
+    // Plans saved before federal tax was automatic have no filing status
+    filingStatus: r.filingStatus === undefined ? 'SINGLE' : (requireOneOf(String(r.filingStatus), 'Filing status', [...FILING_STATUSES]) as FilingStatus),
     statePercent: requireRate(r.statePercent, 'State'),
   }
   const housingCents = body.housingCents === null || body.housingCents === undefined ? null : requireWholeCents(body.housingCents, 'Housing payment')

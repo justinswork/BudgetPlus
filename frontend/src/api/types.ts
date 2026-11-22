@@ -180,13 +180,17 @@ export type PaycheckScenario = {
   paychecksPerYear: PaychecksPerYear
   traditional401kPercent: number
   roth401kPercent: number
+  insuranceCents: number // each check, taken out before all taxes
 }
 
-// Flat shares of each check, as percents (6.2 = 6.2%)
+export type FilingStatus = 'SINGLE' | 'JOINT' | 'HEAD'
+
+// Flat shares of each check, as percents (6.2 = 6.2%). Federal tax comes from the tax brackets
+// for the filing status.
 export type PaycheckRates = {
   socialSecurityPercent: number
   medicarePercent: number
-  federalPercent: number
+  filingStatus: FilingStatus
   statePercent: number
 }
 

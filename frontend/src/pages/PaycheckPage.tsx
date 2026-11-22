@@ -1,20 +1,21 @@
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { ApiError, apiGet, apiSend } from '../api/client'
-import type { PaycheckPlan, PaychecksPerYear, PlanSettings } from '../api/types'
+import type { FilingStatus, PaycheckPlan, PaychecksPerYear, PlanSettings } from '../api/types'
 import { useAuth } from '../auth/useAuth'
 import { centsToInput, formatCents, parseDollars } from '../money'
-import { DEFAULT_PLAN, PAY_SCHEDULES, paycheckOf } from '../paycheck'
+import { DEFAULT_PLAN, FILING_STATUSES, PAY_SCHEDULES, paycheckOf, TAX_YEAR } from '../paycheck'
 import './PaycheckPage.css'
 
 const MAX_SCENARIOS = 6
+const SAVE_DELAY_MS = 700 // saves this long after the last change
 
 // What's typed in, kept as text until it's saved
-type ScenarioFields = { name: string; salary: string; paychecksPerYear: PaychecksPerYear; traditional: string; roth: string }
+type ScenarioFields = { name: string; salary: string; paychecksPerYear: PaychecksPerYear; traditional: string; roth: string; insurance: string }
 type Fields = {
   scenarios: ScenarioFields[]
   socialSecurity: string
   medicare: string
-  federal: string
+  filingStatus: FilingStatus
   state: string
   housing: string
 }
@@ -29,10 +30,11 @@ function toFields(plan: PaycheckPlan): Fields {
       paychecksPerYear: s.paychecksPerYear,
       traditional: percentText(s.traditional401kPercent),
       roth: percentText(s.roth401kPercent),
+      insurance: s.insuranceCents ? centsToInput(s.insuranceCents) : '',
     })),
     socialSecurity: percentText(plan.rates.socialSecurityPercent),
     medicare: percentText(plan.rates.medicarePercent),
-    federal: percentText(plan.rates.federalPercent),
+    filingStatus: plan.rates.filingStatus,
     state: percentText(plan.rates.statePercent),
     housing: plan.housingCents === null ? '' : centsToInput(plan.housingCents),
   }
@@ -54,19 +56,19 @@ function readFields(fields: Fields): PaycheckPlan | string {
     const traditional = readPercent(s.traditional)
     const roth = readPercent(s.roth)
     if (traditional === null || roth === null) return `Enter ${label}'s 401(k) as a percent from 0 to 100.`
-    scenarios.push({ name: s.name.trim(), salaryCents, paychecksPerYear: s.paychecksPerYear, traditional401kPercent: traditional, roth401kPercent: roth })
+    const insuranceCents = s.insurance.trim() === '' ? 0 : parseDollars(s.insurance)
+    if (insuranceCents === null || insuranceCents < 0) return `Enter ${label}'s insurance like 150 or 150.25.`
+    scenarios.push({ name: s.name.trim(), salaryCents, paychecksPerYear: s.paychecksPerYear, traditional401kPercent: traditional, roth401kPercent: roth, insuranceCents })
   }
-  const rates = {
-    socialSecurityPercent: readPercent(fields.socialSecurity),
-    medicarePercent: readPercent(fields.medicare),
-    federalPercent: readPercent(fields.federal),
-    statePercent: readPercent(fields.state),
-  }
-  if (Object.values(rates).some((r) => r === null)) return 'Enter each tax rate as a percent from 0 to 100.'
+  const socialSecurityPercent = readPercent(fields.socialSecurity)
+  const medicarePercent = readPercent(fields.medicare)
+  const statePercent = readPercent(fields.state)
+  if (socialSecurityPercent === null || medicarePercent === null || statePercent === null) return 'Enter each tax rate as a percent from 0 to 100.'
+  const rates = { socialSecurityPercent, medicarePercent, filingStatus: fields.filingStatus, statePercent }
   const housingCents = fields.housing.trim() === '' ? null : parseDollars(fields.housing)
   if (housingCents !== null && housingCents < 0) return 'Enter the housing payment like 1500.'
   if (fields.housing.trim() !== '' && housingCents === null) return 'Enter the housing payment like 1500.'
-  return { scenarios, rates: rates as PaycheckPlan['rates'], housingCents }
+  return { scenarios, rates, housingCents }
 }
 
 // Like readFields, but always gives something to show: anything not readable yet counts as zero
@@ -78,11 +80,12 @@ function previewOf(fields: Fields): PaycheckPlan {
       paychecksPerYear: s.paychecksPerYear,
       traditional401kPercent: readPercent(s.traditional) ?? 0,
       roth401kPercent: readPercent(s.roth) ?? 0,
+      insuranceCents: Math.max(0, parseDollars(s.insurance) ?? 0),
     })),
     rates: {
       socialSecurityPercent: readPercent(fields.socialSecurity) ?? 0,
       medicarePercent: readPercent(fields.medicare) ?? 0,
-      federalPercent: readPercent(fields.federal) ?? 0,
+      filingStatus: fields.filingStatus,
       statePercent: readPercent(fields.state) ?? 0,
     },
     housingCents: parseDollars(fields.housing),
@@ -98,8 +101,8 @@ export function PaycheckPage() {
   const { getToken } = useAuth()
   const [fields, setFields] = useState<Fields | null>(null)
   const [error, setError] = useState<string | null>(null)
-  const [status, setStatus] = useState<'saved' | 'changed' | null>(null)
-  const [saving, setSaving] = useState(false)
+  const [changed, setChanged] = useState(false)
+  const unsaved = useRef<PaycheckPlan | null>(null) // a change not sent yet, to send on leaving the page
 
   useEffect(() => {
     let current = true
@@ -116,11 +119,43 @@ export function PaycheckPage() {
     }
   }, [getToken])
 
+  // Saves a moment after the last change, once everything typed in makes sense
+  useEffect(() => {
+    if (!fields || !changed) return
+    const plan = readFields(fields)
+    if (typeof plan === 'string') {
+      unsaved.current = null
+      const timer = setTimeout(() => setError(plan), SAVE_DELAY_MS)
+      return () => clearTimeout(timer)
+    }
+    unsaved.current = plan
+    const timer = setTimeout(async () => {
+      unsaved.current = null
+      try {
+        await apiSend('PUT', '/plan/paycheck', await getToken(), plan)
+        setError(null)
+      } catch (saveError) {
+        setError(saveError instanceof ApiError ? saveError.message : 'Saving failed. Please try again.')
+      }
+    }, SAVE_DELAY_MS)
+    return () => clearTimeout(timer)
+  }, [fields, changed, getToken])
+
+  // Leaving the page right after a change still saves it
+  useEffect(
+    () => () => {
+      const plan = unsaved.current
+      if (plan) getToken().then((token) => apiSend('PUT', '/plan/paycheck', token, plan)).catch(() => {})
+    },
+    [getToken],
+  )
+
   if (!fields) return error ? <p className="error" role="alert">{error}</p> : <p className="muted">Loading…</p>
 
   const change = (next: Fields) => {
     setFields(next)
-    setStatus('changed')
+    setChanged(true)
+    setError(null)
   }
   const changeScenario = (index: number, values: Partial<ScenarioFields>) =>
     change({ ...fields, scenarios: fields.scenarios.map((s, i) => (i === index ? { ...s, ...values } : s)) })
@@ -130,21 +165,6 @@ export function PaycheckPage() {
     change({ ...fields, scenarios: [...fields.scenarios, { ...base, name: `What if ${fields.scenarios.length}` }] })
   }
   const removeScenario = (index: number) => change({ ...fields, scenarios: fields.scenarios.filter((_, i) => i !== index) })
-
-  const save = async () => {
-    const plan = readFields(fields)
-    if (typeof plan === 'string') return setError(plan)
-    setError(null)
-    setSaving(true)
-    try {
-      await apiSend('PUT', '/plan/paycheck', await getToken(), plan)
-      setStatus('saved')
-    } catch (saveError) {
-      setError(saveError instanceof ApiError ? saveError.message : 'Saving failed. Please try again.')
-    } finally {
-      setSaving(false)
-    }
-  }
 
   const preview = previewOf(fields)
   const checks = preview.scenarios.map((s) => paycheckOf(s, preview.rates))
@@ -172,7 +192,7 @@ export function PaycheckPage() {
       ))}
     </tr>
   )
-  const rateField = (key: 'socialSecurity' | 'medicare' | 'federal' | 'state', label: string) => (
+  const rateField = (key: 'socialSecurity' | 'medicare' | 'state', label: string) => (
     <div className="field">
       <label htmlFor={`rate-${key}`}>{label} (%)</label>
       <input
@@ -189,6 +209,11 @@ export function PaycheckPage() {
     <>
       <section className="card" aria-labelledby="paycheck-heading">
         <h2 id="paycheck-heading">Paycheck</h2>
+        {error && (
+          <p className="error" role="alert">
+            {error}
+          </p>
+        )}
         <div className="table-scroll">
           <table className="table table-navy paycheck-table">
             <thead>
@@ -258,7 +283,18 @@ export function PaycheckPage() {
                   onChange={(e) => changeScenario(i, { roth: e.target.value })}
                 />
               ))}
+              {inputRow('Insurance ($ per check)', (s, i) => (
+                <input
+                  className="cell-input input-amount"
+                  aria-label={`Insurance per check for ${s.name || `salary ${i + 1}`}`}
+                  inputMode="decimal"
+                  placeholder="0"
+                  value={s.insurance}
+                  onChange={(e) => changeScenario(i, { insurance: e.target.value })}
+                />
+              ))}
               {row('Each check, before taxes', (i) => formatCents(checks[i].grossCents), 'paycheck-section')}
+              {checks.some((c) => c.insuranceCents > 0) && row('Insurance', (i) => minus(checks[i].insuranceCents))}
               {row('Social Security', (i) => minus(checks[i].socialSecurityCents))}
               {row('Medicare', (i) => minus(checks[i].medicareCents))}
               {row('Federal', (i) => minus(checks[i].federalCents))}
@@ -285,11 +321,20 @@ export function PaycheckPage() {
 
       <section className="card" aria-labelledby="rates-heading">
         <h2 id="rates-heading">Tax rates</h2>
-        <p className="muted small paycheck-rates-note">Each is a flat share of every check, the same for every salary.</p>
+        <p className="muted small paycheck-rates-note">Federal tax comes from the {TAX_YEAR} tax brackets and standard deduction. The others are flat shares of each check.</p>
         <div className="form-row">
           {rateField('socialSecurity', 'Social Security')}
           {rateField('medicare', 'Medicare')}
-          {rateField('federal', 'Federal')}
+          <div className="field">
+            <label htmlFor="filing-status">Filing status</label>
+            <select id="filing-status" value={fields.filingStatus} onChange={(e) => change({ ...fields, filingStatus: e.target.value as FilingStatus })}>
+              {FILING_STATUSES.map((f) => (
+                <option key={f.status} value={f.status}>
+                  {f.label}
+                </option>
+              ))}
+            </select>
+          </div>
           {rateField('state', 'State')}
           <div className="field">
             <label htmlFor="housing">Housing payment ($ a month)</label>
@@ -302,21 +347,7 @@ export function PaycheckPage() {
               onChange={(e) => change({ ...fields, housing: e.target.value })}
             />
           </div>
-          <button type="button" className="button button-primary" onClick={save} disabled={saving}>
-            Save
-          </button>
-          {status === 'saved' && (
-            <span className="muted" role="status">
-              Saved
-            </span>
-          )}
-          {status === 'changed' && <span className="muted">Not saved yet</span>}
         </div>
-        {error && (
-          <p className="error" role="alert">
-            {error}
-          </p>
-        )}
       </section>
     </>
   )

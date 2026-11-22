@@ -118,8 +118,8 @@ describe('parseBackup', () => {
       { name: 'House', type: 'FUND', startingBalanceCents: 0, startDate: '2026-01-01', inAccount: 'Savings', targetCents: 4_000_000, targetDate: '2028-06-01' },
     ]
     const paycheck = {
-      scenarios: [{ name: 'Current', salaryCents: 10_100_000, paychecksPerYear: 24, traditional401kPercent: 0, roth401kPercent: 5 }],
-      rates: { socialSecurityPercent: 6.2, medicarePercent: 1.45, federalPercent: 15, statePercent: 4.25 },
+      scenarios: [{ name: 'Current', salaryCents: 10_100_000, paychecksPerYear: 24, traditional401kPercent: 0, roth401kPercent: 5, insuranceCents: 0 }],
+      rates: { socialSecurityPercent: 6.2, medicarePercent: 1.45, filingStatus: 'SINGLE', statePercent: 4.25 },
       housingCents: null,
     }
     const plan = { paycheck, netWorthGoal: { amountCents: 100_000_000, date: null } }
