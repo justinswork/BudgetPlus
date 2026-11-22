@@ -2,10 +2,12 @@ import { Navigate, Route, Routes } from 'react-router'
 import { useAuth } from './auth/useAuth'
 import { Layout } from './components/Layout'
 import { MonthLayout } from './components/MonthLayout'
+import { PlanLayout } from './components/PlanLayout'
 import { AccountsPage } from './pages/AccountsPage'
 import { BillsPage } from './pages/BillsPage'
 import { BudgetSetupPage } from './pages/BudgetSetupPage'
 import { DashboardPage } from './pages/DashboardPage'
+import { PaycheckPage } from './pages/PaycheckPage'
 import { SettingsPage } from './pages/SettingsPage'
 import { SignInPage } from './pages/SignInPage'
 import { TransactionsPage } from './pages/TransactionsPage'
@@ -32,6 +34,10 @@ function App() {
         </Route>
         <Route path="accounts" element={<AccountsPage />} />
         <Route path="trends" element={<TrendsPage />} />
+        <Route path="plan" element={<PlanLayout />}>
+          <Route index element={<Navigate to="paycheck" replace />} />
+          <Route path="paycheck" element={<PaycheckPage />} />
+        </Route>
         <Route path="budget-setup" element={<BudgetSetupPage />} />
         <Route path="settings" element={<SettingsPage />} />
         <Route path="*" element={<Navigate to="/" replace />} />

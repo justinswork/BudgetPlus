@@ -44,6 +44,7 @@ model User {
   incomeSources IncomeSource[]
   otherIncome   OtherIncome[]
   accounts      Account[]
+  planSettings  PlanSettings?
 
   @@map("users")
 }
@@ -179,4 +180,15 @@ model Account {
 
   @@unique([userId, name])
   @@map("accounts")
+}
+
+// The Plan tab's saved settings, one row per user. `paycheck` is the paycheck calculator: its
+// scenarios (current salary and "what ifs") and tax rates, checked by parsePaycheckPlan.
+model PlanSettings {
+  userId    String   @id @map("user_id") @db.Uuid
+  paycheck  Json?
+  updatedAt DateTime @updatedAt @map("updated_at")
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("plan_settings")
 }

@@ -6,6 +6,7 @@ import { createCategoryStore } from './categories.ts'
 import { createIncomeStore } from './income.ts'
 import { loadConfig } from './config.ts'
 import { createDatabase } from './db.ts'
+import { createPlanStore } from './plan.ts'
 import { createSummaryStore } from './summary.ts'
 import { createTransactionStore } from './transactions.ts'
 import { createFindOrCreateUser } from './users.ts'
@@ -30,6 +31,7 @@ const app = createApp(config, {
   accounts: createAccountStore(db),
   summary: createSummaryStore(db),
   backup: createBackupStore(db),
+  plan: createPlanStore(db),
 })
 
 app.listen(config.port, () => {

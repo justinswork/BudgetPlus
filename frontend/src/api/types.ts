@@ -167,3 +167,39 @@ export type SpendingSummary = {
   months: MonthSpending[]
   categories: CategorySpending[] // largest first
 }
+
+// GET /api/plan and PUT /api/plan/paycheck: the paycheck calculator
+
+export type PaychecksPerYear = 12 | 24 | 26 | 52
+
+export type PaycheckScenario = {
+  name: string
+  salaryCents: number // per year
+  paychecksPerYear: PaychecksPerYear
+  traditional401kPercent: number
+  roth401kPercent: number
+}
+
+// Flat shares of each check, as percents (6.2 = 6.2%)
+export type PaycheckRates = {
+  socialSecurityPercent: number
+  medicarePercent: number
+  federalPercent: number
+  statePercent: number
+}
+
+export type PaycheckPlan = {
+  scenarios: PaycheckScenario[] // the first is the current salary
+  rates: PaycheckRates
+  housingCents: number | null // monthly rent or mortgage
+}
+
+export type PlanSettings = { paycheck: PaycheckPlan | null }
+
+// GET /api/plan/net-worth
+export type NetWorthMonth = {
+  month: string // YYYY-MM
+  assetsCents: number
+  debtsCents: number // owed on cards, as a positive amount
+  netWorthCents: number
+}

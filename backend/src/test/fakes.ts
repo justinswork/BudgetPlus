@@ -39,6 +39,7 @@ import {
   type TransactionStore,
 } from '../transactions.ts'
 import { SOURCE_NAME_TAKEN, type IncomeData, type IncomeStore } from '../income.ts'
+import type { PaycheckPlan, PlanStore } from '../plan.ts'
 
 // Test stand-ins for the database and Firebase, so tests run without either.
 
@@ -342,6 +343,27 @@ export function createFakeTransactionStore(
   }
 }
 
+// Behaves like the real plan store, but keeps everything in memory. `accounts` and `transactions`
+// are what the net worth chart reads (share them with the fake account and transaction stores).
+export function createFakePlanStore(
+  accounts: StoredAccount[] = [],
+  transactions: { date: string; amountCents: number; accountId: string; transferAccountId: string | null; userId: string }[] = [],
+): PlanStore & { paychecks: Map<string, PaycheckPlan> } {
+  const paychecks = new Map<string, PaycheckPlan>()
+  return {
+    paychecks,
+    getPaycheck: async (userId) => paychecks.get(userId) ?? null,
+    savePaycheck: async (userId, plan) => {
+      paychecks.set(userId, plan)
+      return plan
+    },
+    loadWorth: async (userId) => ({
+      accounts: accounts.filter((a) => a.userId === userId),
+      transactions: transactions.filter((t) => t.userId === userId),
+    }),
+  }
+}
+
 export function fakeDependencies(overrides: Partial<AppDependencies> = {}): AppDependencies {
   return {
     checkDatabase: async () => true,
@@ -355,6 +377,7 @@ export function fakeDependencies(overrides: Partial<AppDependencies> = {}): AppD
     transactions: createFakeTransactionStore(),
     income: createFakeIncomeStore(),
     accounts: createFakeAccountStore(),
+    plan: createFakePlanStore(),
     summary: { load: async () => ({ categories: [], transactions: [], fundPayments: new Map() }) },
     backup: {
       export: async () => {

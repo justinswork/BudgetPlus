@@ -32,8 +32,6 @@
 
 body {
   margin: 0;
-  /* The month band's navy reaches past the page sides; don't let it add a sideways scroll */
-  overflow-x: clip;
 }
 
 a {
@@ -126,10 +124,11 @@ h1 {
 
 /* Page content */
 
+/* Content is at most 1152px wide (1200 with its padding), centered. The page itself spans the window
+   and clips sideways, so the navy band's edge-to-edge background can't widen the page. */
 .page {
-  max-width: 1200px;
-  margin: 0 auto;
-  padding: 28px 24px 48px;
+  padding: 28px max(24px, calc((100% - 1152px) / 2)) 48px;
+  overflow-x: clip;
 }
 
 .page-intro {
@@ -655,7 +654,8 @@ h2 {
   outline-offset: 2px;
 }
 
-.table-navy td {
+.table-navy td,
+.table-navy tbody th {
   border-bottom: 0;
 }
 

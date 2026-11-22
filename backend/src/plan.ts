@@ -1,0 +1,187 @@
+import type { AccountType } from './accounts.ts'
+import type { Database } from './db.ts'
+import { ValidationError } from './errors.ts'
+import { requireObject, requireOneOf, requireText } from './validation.ts'
+
+// The Plan tab: a paycheck calculator, net worth over time, a forecast, and goals.
+
+// ------------------------------------------------------------------ paycheck calculator
+
+// How often a salary is paid: monthly, twice a month, every two weeks, or weekly
+export const PAYCHECKS_PER_YEAR = [12, 24, 26, 52] as const
+export type PaychecksPerYear = (typeof PAYCHECKS_PER_YEAR)[number]
+
+// One column of the calculator: the current salary, or a "what if"
+export type PaycheckScenario = {
+  name: string
+  salaryCents: number // per year, before anything comes out
+  paychecksPerYear: PaychecksPerYear
+  traditional401kPercent: number // of each check, before taxes in real life; here a flat share
+  roth401kPercent: number
+}
+
+// Flat shares of each check, as percents (7.65 = 7.65%)
+export type PaycheckRates = {
+  socialSecurityPercent: number
+  medicarePercent: number
+  federalPercent: number
+  statePercent: number
+}
+
+export type PaycheckPlan = {
+  scenarios: PaycheckScenario[] // the first is the current salary
+  rates: PaycheckRates
+  housingCents: number | null // a monthly rent or mortgage, to show as a share of take-home pay
+}
+
+export const MAX_SCENARIOS = 6
+const MAX_SALARY_CENTS = 100_000_000_00 // $100 million
+
+// A percent from 0 to 100 with at most four decimal places (1.5314)
+function requireRate(value: unknown, field: string): number {
+  if (typeof value !== 'number' || !Number.isFinite(value) || value < 0 || value > 100) {
+    throw new ValidationError(`${field} must be a percent from 0 to 100`)
+  }
+  if (Math.abs(value * 10000 - Math.round(value * 10000)) > 1e-6) {
+    throw new ValidationError(`${field} can have at most four decimal places`)
+  }
+  return value
+}
+
+function requireWholeCents(value: unknown, field: string): number {
+  if (typeof value !== 'number' || !Number.isInteger(value) || value < 0 || value > MAX_SALARY_CENTS) {
+    throw new ValidationError(`${field} must be a whole number of cents, zero or more`)
+  }
+  return value
+}
+
+// Checks a paycheck plan sent by the app or found in a backup. Throws ValidationError.
+export function parsePaycheckPlan(raw: unknown): PaycheckPlan {
+  const body = requireObject(raw)
+  if (!Array.isArray(body.scenarios) || body.scenarios.length === 0) {
+    throw new ValidationError('A paycheck plan needs at least one salary')
+  }
+  if (body.scenarios.length > MAX_SCENARIOS) throw new ValidationError(`A paycheck plan can compare at most ${MAX_SCENARIOS} salaries`)
+  const scenarios = body.scenarios.map((item: unknown, index: number): PaycheckScenario => {
+    try {
+      const s = requireObject(item)
+      const traditional = requireRate(s.traditional401kPercent, 'Traditional 401(k)')
+      const roth = requireRate(s.roth401kPercent, 'Roth 401(k)')
+      if (traditional + roth > 100) throw new ValidationError("401(k) contributions can't add up to more than 100%")
+      return {
+        name: requireText(s.name, 'Name', 40),
+        salaryCents: requireWholeCents(s.salaryCents, 'Salary'),
+        paychecksPerYear: Number(requireOneOf(String(s.paychecksPerYear), 'Paychecks per year', PAYCHECKS_PER_YEAR.map(String))) as PaychecksPerYear,
+        traditional401kPercent: traditional,
+        roth401kPercent: roth,
+      }
+    } catch (error) {
+      if (error instanceof ValidationError) throw new ValidationError(`Salary ${index + 1}: ${error.message}`)
+      throw error
+    }
+  })
+  const r = requireObject(body.rates)
+  const rates = {
+    socialSecurityPercent: requireRate(r.socialSecurityPercent, 'Social Security'),
+    medicarePercent: requireRate(r.medicarePercent, 'Medicare'),
+    federalPercent: requireRate(r.federalPercent, 'Federal'),
+    statePercent: requireRate(r.statePercent, 'State'),
+  }
+  const housingCents = body.housingCents === null || body.housingCents === undefined ? null : requireWholeCents(body.housingCents, 'Housing payment')
+  return { scenarios, rates, housingCents }
+}
+
+// ------------------------------------------------------------------ net worth
+
+export type NetWorthMonth = {
+  month: string // YYYY-MM
+  assetsCents: number // what bank accounts and buckets hold (and any card credit)
+  debtsCents: number // what's owed on cards, as a positive amount
+  netWorthCents: number // assets less debts
+}
+
+type WorthAccount = { id: string; type: AccountType; startingBalanceCents: number; startDate: string }
+type WorthTransaction = { date: string; amountCents: number; accountId: string; transferAccountId: string | null }
+
+// "2026-10" → "2026-11"
+function nextMonth(month: string): string {
+  const [y, m] = month.split('-').map(Number)
+  return m === 12 ? `${y + 1}-01` : `${y}-${String(m + 1).padStart(2, '0')}`
+}
+
+const lastDay = (month: string) => {
+  const [y, m] = month.split('-').map(Number)
+  return `${month}-${String(new Date(Date.UTC(y, m, 0)).getUTCDate()).padStart(2, '0')}`
+}
+
+// What every account held at the end of each month, from the first account's start through
+// `through`. An account counts from the month its starting balance is from. Balances below zero
+// (a card's) are debts; above zero, assets. Closed accounts count for as long as they had money.
+export function netWorthByMonth(accounts: WorthAccount[], transactions: WorthTransaction[], through: string): NetWorthMonth[] {
+  if (accounts.length === 0) return []
+  const first = accounts.map((a) => a.startDate.slice(0, 7)).sort()[0]
+  const sorted = [...transactions].sort((a, b) => a.date.localeCompare(b.date))
+  const byId = new Map(accounts.map((a) => [a.id, a]))
+  // Each account's balance so far, built up one transaction at a time (the same rule as balanceOf)
+  const balances = new Map(accounts.map((a) => [a.id, a.startingBalanceCents]))
+  const apply = (id: string | null, date: string, cents: number) => {
+    const account = id ? byId.get(id) : undefined
+    if (account && date >= account.startDate) balances.set(account.id, balances.get(account.id)! + cents)
+  }
+  const months: NetWorthMonth[] = []
+  let next = 0
+  for (let month = first; month <= through; month = nextMonth(month)) {
+    const end = lastDay(month)
+    for (; next < sorted.length && sorted[next].date <= end; next++) {
+      const t = sorted[next]
+      apply(t.accountId, t.date, -t.amountCents)
+      apply(t.transferAccountId, t.date, t.amountCents)
+    }
+    let assets = 0
+    let debts = 0
+    for (const account of accounts) {
+      if (account.startDate > end) continue
+      const balance = balances.get(account.id)!
+      if (balance >= 0) assets += balance
+      else debts -= balance
+    }
+    months.push({ month, assetsCents: assets, debtsCents: debts, netWorthCents: assets - debts })
+  }
+  return months
+}
+
+// ------------------------------------------------------------------ store
+
+export type PlanStore = {
+  getPaycheck(userId: string): Promise<PaycheckPlan | null>
+  savePaycheck(userId: string, plan: PaycheckPlan): Promise<PaycheckPlan>
+  // Everything the net worth chart needs
+  loadWorth(userId: string): Promise<{ accounts: WorthAccount[]; transactions: WorthTransaction[] }>
+}
+
+const day = (date: Date) => date.toISOString().slice(0, 10)
+
+export function createPlanStore(db: Database): PlanStore {
+  return {
+    getPaycheck: async (userId) => {
+      const row = await db.planSettings.findUnique({ where: { userId }, select: { paycheck: true } })
+      return row?.paycheck ? parsePaycheckPlan(row.paycheck) : null
+    },
+
+    savePaycheck: async (userId, plan) => {
+      await db.planSettings.upsert({ where: { userId }, create: { userId, paycheck: plan }, update: { paycheck: plan } })
+      return plan
+    },
+
+    loadWorth: async (userId) => {
+      const [accounts, transactions] = await Promise.all([
+        db.account.findMany({ where: { userId }, select: { id: true, type: true, startingBalanceCents: true, startDate: true } }),
+        db.transaction.findMany({ where: { userId }, select: { date: true, amountCents: true, accountId: true, transferAccountId: true } }),
+      ])
+      return {
+        accounts: accounts.map((a) => ({ ...a, startDate: day(a.startDate) })),
+        transactions: transactions.map((t) => ({ ...t, date: day(t.date) })),
+      }
+    },
+  }
+}

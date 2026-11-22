@@ -7,6 +7,7 @@ import { UserMenu } from './UserMenu'
 // Pages that aren't about one month. Budget+ itself opens the month view (Dashboard, Transactions, Bills).
 const tabs = [
   { to: '/trends', label: 'Trends' },
+  { to: '/plan', label: 'Plan' },
   { to: '/accounts', label: 'Accounts' },
   { to: '/budget-setup', label: 'Budget setup' },
 ]
@@ -31,7 +32,7 @@ export function Layout() {
           </Link>
           <div className="nav-tabs">
             {tabs.map((tab) => (
-              <NavLink key={tab.to} to={tab.to} end className="nav-tab">
+              <NavLink key={tab.to} to={tab.to} className="nav-tab">
                 {tab.label}
               </NavLink>
             ))}
