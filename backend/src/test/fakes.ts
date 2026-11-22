@@ -39,7 +39,7 @@ import {
   type TransactionStore,
 } from '../transactions.ts'
 import { SOURCE_NAME_TAKEN, type IncomeData, type IncomeStore } from '../income.ts'
-import type { NetWorthGoal, PaycheckPlan, PlanStore } from '../plan.ts'
+import { LAST_ASSET_VALUE, type Asset, type NetWorthGoal, type PaycheckPlan, type PlanStore } from '../plan.ts'
 
 // Test stand-ins for the database and Firebase, so tests run without either.
 
@@ -351,11 +351,15 @@ export function createFakeTransactionStore(
 export function createFakePlanStore(
   accounts: StoredAccount[] = [],
   transactions: { date: string; amountCents: number; accountId: string; transferAccountId: string | null; userId: string }[] = [],
-): PlanStore & { paychecks: Map<string, PaycheckPlan> } {
+): PlanStore & { paychecks: Map<string, PaycheckPlan>; assets: (Asset & { userId: string })[] } {
   const paychecks = new Map<string, PaycheckPlan>()
   const goals = new Map<string, NetWorthGoal | null>()
+  const assets: (Asset & { userId: string })[] = []
+  const strip = ({ userId: _userId, ...asset }: Asset & { userId: string }): Asset => ({ ...asset, values: [...asset.values] })
+  const find = (userId: string, id: string) => assets.find((a) => a.id === id && a.userId === userId)
   return {
     paychecks,
+    assets,
     getNetWorthGoal: async (userId) => goals.get(userId) ?? null,
     saveNetWorthGoal: async (userId, goal) => {
       goals.set(userId, goal)
@@ -369,7 +373,40 @@ export function createFakePlanStore(
     loadWorth: async (userId) => ({
       accounts: accounts.filter((a) => a.userId === userId),
       transactions: transactions.filter((t) => t.userId === userId),
+      assets: assets.filter((a) => a.userId === userId),
     }),
+    listAssets: async (userId) => assets.filter((a) => a.userId === userId).map(strip),
+    createAsset: async (userId, { name, kind, value }) => {
+      const asset = { id: randomUUID(), userId, name, kind, values: [value] }
+      assets.push(asset)
+      return strip(asset)
+    },
+    updateAsset: async (userId, id, changes) => {
+      const asset = find(userId, id)
+      if (!asset) return null
+      Object.assign(asset, changes)
+      return strip(asset)
+    },
+    deleteAsset: async (userId, id) => {
+      const index = assets.findIndex((a) => a.id === id && a.userId === userId)
+      if (index < 0) return false
+      assets.splice(index, 1)
+      return true
+    },
+    setAssetValue: async (userId, id, value) => {
+      const asset = find(userId, id)
+      if (!asset) return null
+      asset.values = [...asset.values.filter((v) => v.date !== value.date), value].sort((a, b) => a.date.localeCompare(b.date))
+      return strip(asset)
+    },
+    deleteAssetValue: async (userId, id, date) => {
+      const asset = find(userId, id)
+      if (!asset) return null
+      if (!asset.values.some((v) => v.date === date)) return strip(asset)
+      if (asset.values.length === 1) throw new ValidationError(LAST_ASSET_VALUE)
+      asset.values = asset.values.filter((v) => v.date !== date)
+      return strip(asset)
+    },
   }
 }
 

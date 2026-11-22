@@ -1,7 +1,8 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { apiGet } from '../api/client'
-import type { NetWorthMonth } from '../api/types'
+import type { Asset, NetWorthMonth } from '../api/types'
 import { useAuth } from '../auth/useAuth'
+import { AssetsCard } from '../components/AssetsCard'
 import { NetWorthChart } from '../components/NetWorthChart'
 import { formatMonth } from '../dates'
 import { formatCents } from '../money'
@@ -13,20 +14,27 @@ const rangeLabel = (range: Range) => (range === 'all' ? 'All' : range === 12 ? '
 
 const signed = (cents: number) => (cents > 0 ? `+${formatCents(cents)}` : cents < 0 ? `−${formatCents(-cents)}` : formatCents(0))
 
-// Net worth over time: everything in bank accounts and buckets, less what's owed on cards, at the
-// end of each month
+type Loaded = { months: NetWorthMonth[]; assets: Asset[] }
+
+// Net worth over time: everything in accounts plus what's owned (like a home), less what's owed on
+// cards and loans, at the end of each month
 export function NetWorthPage() {
   const { getToken } = useAuth()
-  const [months, setMonths] = useState<NetWorthMonth[] | null>(null)
+  const [data, setData] = useState<Loaded | null>(null)
   const [range, setRange] = useState<Range>('all')
   const [error, setError] = useState<string | null>(null)
 
+  const load = useCallback(async (): Promise<Loaded> => {
+    const token = await getToken()
+    const [worth, assets] = await Promise.all([apiGet<{ months: NetWorthMonth[] }>('/plan/net-worth', token), apiGet<Asset[]>('/plan/assets', token)])
+    return { months: worth.months, assets }
+  }, [getToken])
+
   useEffect(() => {
     let current = true
-    getToken()
-      .then((token) => apiGet<{ months: NetWorthMonth[] }>('/plan/net-worth', token))
+    load()
       .then((loaded) => {
-        if (current) setMonths(loaded.months)
+        if (current) setData(loaded)
       })
       .catch(() => {
         if (current) setError("Couldn't load your net worth. Please refresh the page.")
@@ -34,16 +42,21 @@ export function NetWorthPage() {
     return () => {
       current = false
     }
-  }, [getToken])
+  }, [load])
 
   if (error) return <p className="error" role="alert">{error}</p>
-  if (!months) return <p className="muted">Loading…</p>
+  if (!data) return <p className="muted">Loading…</p>
+  const { months, assets } = data
+  const assetsCard = <AssetsCard assets={assets} onChanged={async () => setData(await load())} />
   if (months.length === 0) {
     return (
-      <section className="card">
-        <h2>Net worth</h2>
-        <p className="muted">Add your accounts on the Accounts page to see your net worth here.</p>
-      </section>
+      <>
+        <section className="card">
+          <h2>Net worth</h2>
+          <p className="muted">Add your accounts on the Accounts page, or a home or loan below, to see your net worth here.</p>
+        </section>
+        {assetsCard}
+      </>
     )
   }
 
@@ -70,7 +83,7 @@ export function NetWorthPage() {
           <div className="worth-tile-value">
             {formatCents(now.assetsCents)} <span className="muted worth-owe">· {formatCents(now.debtsCents)}</span>
           </div>
-          <div className="muted small">in accounts · on cards</div>
+          <div className="muted small">{assets.length > 0 ? 'accounts and assets · cards and loans' : 'in accounts · on cards'}</div>
         </div>
       </section>
 
@@ -87,6 +100,8 @@ export function NetWorthPage() {
         </div>
         <NetWorthChart months={shown} />
       </section>
+
+      {assetsCard}
     </>
   )
 }

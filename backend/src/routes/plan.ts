@@ -1,7 +1,13 @@
 import { Router } from 'express'
 import { currentUser } from '../auth.ts'
-import { netWorthByMonth, parseNetWorthGoal, parsePaycheckPlan, type PlanStore } from '../plan.ts'
-import { currentMonth } from '../validation.ts'
+import { NotFoundError, ValidationError } from '../errors.ts'
+import { ASSET_NOT_FOUND, netWorthByMonth, parseAssetKind, parseAssetName, parseAssetValue, parseNetWorthGoal, parsePaycheckPlan, type Asset, type PlanStore } from '../plan.ts'
+import { currentMonth, requireDate, requireIdParam, requireObject } from '../validation.ts'
+
+const found = (asset: Asset | null): Asset => {
+  if (!asset) throw new NotFoundError(ASSET_NOT_FOUND)
+  return asset
+}
 
 // /api/plan: the Plan tab's paycheck calculator, net worth, and net worth goal
 export function createPlanRouter(store: PlanStore) {
@@ -27,10 +33,55 @@ export function createPlanRouter(store: PlanStore) {
     res.json(await store.savePaycheck(currentUser(res).id, parsePaycheckPlan(req.body)))
   })
 
-  // GET /api/plan/net-worth: what every account held at the end of each month, through this month
+  // GET /api/plan/net-worth: what every account, asset, and loan was worth at the end of each
+  // month, through this month
   router.get('/net-worth', async (_req, res) => {
-    const { accounts, transactions } = await store.loadWorth(currentUser(res).id)
-    res.json({ months: netWorthByMonth(accounts, transactions, currentMonth()) })
+    const { accounts, transactions, assets } = await store.loadWorth(currentUser(res).id)
+    res.json({ months: netWorthByMonth(accounts, transactions, currentMonth(), assets) })
+  })
+
+  // GET /api/plan/assets: things owned or owed outside of accounts, each with its values
+  router.get('/assets', async (_req, res) => {
+    res.json(await store.listAssets(currentUser(res).id))
+  })
+
+  // POST /api/plan/assets { name, kind, valueCents, date }: add a home, a car, a mortgage, ...
+  router.post('/assets', async (req, res) => {
+    const body = requireObject(req.body)
+    const asset = await store.createAsset(currentUser(res).id, { name: parseAssetName(body.name), kind: parseAssetKind(body.kind), value: parseAssetValue(body) })
+    res.status(201).json(asset)
+  })
+
+  // PATCH /api/plan/assets/:id { name?, kind? }: rename an asset or change whether it's owned or owed
+  router.patch('/assets/:id', async (req, res) => {
+    const id = requireIdParam(req.params.id)
+    const body = requireObject(req.body)
+    const changes: { name?: string; kind?: Asset['kind'] } = {}
+    if (body.name !== undefined) changes.name = parseAssetName(body.name)
+    if (body.kind !== undefined) changes.kind = parseAssetKind(body.kind)
+    if (Object.keys(changes).length === 0) throw new ValidationError('Nothing to change: send a name or kind')
+    res.json(found(await store.updateAsset(currentUser(res).id, id, changes)))
+  })
+
+  // DELETE /api/plan/assets/:id: remove an asset and all its values
+  router.delete('/assets/:id', async (req, res) => {
+    const id = requireIdParam(req.params.id)
+    if (!(await store.deleteAsset(currentUser(res).id, id))) throw new NotFoundError(ASSET_NOT_FOUND)
+    res.status(204).end()
+  })
+
+  // PUT /api/plan/assets/:id/values { date, valueCents }: what it's worth as of a date (replaces
+  // a value already on that date)
+  router.put('/assets/:id/values', async (req, res) => {
+    const id = requireIdParam(req.params.id)
+    res.json(found(await store.setAssetValue(currentUser(res).id, id, parseAssetValue(requireObject(req.body)))))
+  })
+
+  // DELETE /api/plan/assets/:id/values/:date: remove one value (not the only one)
+  router.delete('/assets/:id/values/:date', async (req, res) => {
+    const id = requireIdParam(req.params.id)
+    const date = requireDate(req.params.date, 'Date')
+    res.json(found(await store.deleteAssetValue(currentUser(res).id, id, date)))
   })
 
   return router

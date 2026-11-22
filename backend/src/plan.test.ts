@@ -81,6 +81,18 @@ describe('netWorthByMonth', () => {
     ])
   })
 
+  it('adds what is owned and owed, each value holding until the next', () => {
+    const home = { kind: 'OWN' as const, values: [{ date: '2026-10-15', valueCents: 30_000_000 }, { date: '2026-08-01', valueCents: 29_000_000 }] }
+    const mortgage = { kind: 'OWE' as const, values: [{ date: '2026-09-01', valueCents: 20_000_000 }] }
+
+    expect(netWorthByMonth([checking], [], '2026-11', [home, mortgage]).map((m) => [m.month, m.assetsCents, m.debtsCents])).toEqual([
+      ['2026-08', 29_000_000, 0], // the home's first value, before the account starts
+      ['2026-09', 29_100_000, 20_000_000],
+      ['2026-10', 30_100_000, 20_000_000],
+      ['2026-11', 30_100_000, 20_000_000],
+    ])
+  })
+
   it('is empty without accounts', () => {
     expect(netWorthByMonth([], [], '2026-11')).toEqual([])
   })
@@ -146,5 +158,70 @@ describe('/api/plan', () => {
   it('needs a signed-in user', async () => {
     const app = createApp(config, fakeDependencies())
     expect((await request(app).get('/api/plan')).status).toBe(401)
+  })
+})
+
+describe('/api/plan/assets', () => {
+  const home = { name: 'Home', kind: 'OWN', valueCents: 30_000_000, date: '2026-01-01' }
+
+  it("adds an asset, updates its value over time, and keeps it to the user's own", async () => {
+    const app = createApp(config, fakeDependencies())
+
+    const created = await request(app).post('/api/plan/assets').set(auth).send(home)
+    expect(created.status).toBe(201)
+    const id = created.body.id
+    await request(app).put(`/api/plan/assets/${id}/values`).set(auth).send({ date: '2026-11-01', valueCents: 32_000_000 })
+    const replaced = await request(app).put(`/api/plan/assets/${id}/values`).set(auth).send({ date: '2026-11-01', valueCents: 31_500_000 })
+
+    expect(replaced.body).toEqual({
+      id,
+      name: 'Home',
+      kind: 'OWN',
+      values: [
+        { date: '2026-01-01', valueCents: 30_000_000 },
+        { date: '2026-11-01', valueCents: 31_500_000 },
+      ],
+    })
+    expect((await request(app).get('/api/plan/assets').set(otherAuth)).body).toEqual([])
+    expect((await request(app).put(`/api/plan/assets/${id}/values`).set(otherAuth).send({ date: '2026-11-01', valueCents: 1 })).status).toBe(404)
+  })
+
+  it('renames an asset, removes a value, and removes the asset', async () => {
+    const app = createApp(config, fakeDependencies())
+    const { id } = (await request(app).post('/api/plan/assets').set(auth).send(home)).body
+    await request(app).put(`/api/plan/assets/${id}/values`).set(auth).send({ date: '2026-06-01', valueCents: 31_000_000 })
+
+    expect((await request(app).patch(`/api/plan/assets/${id}`).set(auth).send({ name: 'House' })).body.name).toBe('House')
+    expect((await request(app).delete(`/api/plan/assets/${id}/values/2026-06-01`).set(auth)).body.values).toEqual([{ date: '2026-01-01', valueCents: 30_000_000 }])
+    const last = await request(app).delete(`/api/plan/assets/${id}/values/2026-01-01`).set(auth)
+    expect(last.status).toBe(400)
+    expect(last.body.error).toBe('An asset needs at least one value. Remove the asset instead.')
+
+    expect((await request(app).delete(`/api/plan/assets/${id}`).set(auth)).status).toBe(204)
+    expect((await request(app).get('/api/plan/assets').set(auth)).body).toEqual([])
+  })
+
+  it('counts assets and loans in net worth', async () => {
+    const app = createApp(config, fakeDependencies())
+    await request(app).post('/api/plan/assets').set(auth).send({ ...home, date: `${currentMonth()}-01` })
+    await request(app).post('/api/plan/assets').set(auth).send({ name: 'Mortgage', kind: 'OWE', valueCents: 20_000_000, date: `${currentMonth()}-01` })
+
+    const response = await request(app).get('/api/plan/net-worth').set(auth)
+
+    expect(response.body.months).toEqual([{ month: currentMonth(), assetsCents: 30_000_000, debtsCents: 20_000_000, netWorthCents: 10_000_000 }])
+  })
+
+  it.each([
+    ['no name', { ...home, name: '' }, 'Name is required'],
+    ['an unknown kind', { ...home, kind: 'MAYBE' }, 'Kind must be one of: OWN, OWE'],
+    ['a value below zero', { ...home, valueCents: -1 }, 'Value must be a whole number of cents, zero or more'],
+    ['a date that is not real', { ...home, date: '2026-02-30' }, 'Date is not a real date'],
+  ])('rejects an asset with %s', async (_case, body, message) => {
+    const app = createApp(config, fakeDependencies())
+
+    const response = await request(app).post('/api/plan/assets').set(auth).send(body)
+
+    expect(response.status).toBe(400)
+    expect(response.body.error).toBe(message)
   })
 })

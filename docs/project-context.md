@@ -101,8 +101,9 @@ unchanged, and the next cycle starts at $100/month.
   multiple currencies.
 - **Future work:** pay-period (biweekly) budgets, custom fields on transactions, XLSX export,
   sinking funds for irregular *expenses* (e.g. holiday gifts).
-- **Added beyond the original scope (Nov 2026):** a Plan tab with a paycheck calculator (flat tax
-  rates, current vs. "what if" salaries), net worth by month, a sandbox forecast (estimated
+- **Added beyond the original scope (Nov 2026):** a Plan tab with a paycheck calculator (federal
+  tax from the brackets, current vs. "what if" salaries), net worth by month (accounts plus assets
+  and loans with typed-in values), a sandbox forecast (estimated
   paychecks, bills, transfers, and card payoffs up to a chosen date, plus pretend transactions that
   are never saved), and goals for buckets and net worth.
 

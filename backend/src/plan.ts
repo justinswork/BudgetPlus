@@ -1,7 +1,7 @@
 import type { AccountType } from './accounts.ts'
 import type { Database } from './db.ts'
 import { ValidationError } from './errors.ts'
-import { nullable, requireCents, requireDate, requireObject, requireOneOf, requireText } from './validation.ts'
+import { nullable, requireBudgetCents, requireCents, requireDate, requireObject, requireOneOf, requireText } from './validation.ts'
 
 // The Plan tab: a paycheck calculator, net worth over time, a forecast, and goals.
 
@@ -103,13 +103,23 @@ export function parsePaycheckPlan(raw: unknown): PaycheckPlan {
 
 export type NetWorthMonth = {
   month: string // YYYY-MM
-  assetsCents: number // what bank accounts and buckets hold (and any card credit)
-  debtsCents: number // what's owed on cards, as a positive amount
+  assetsCents: number // what accounts hold (and any card credit), plus things owned like a home
+  debtsCents: number // what's owed on cards and loans, as a positive amount
   netWorthCents: number // assets less debts
 }
 
+// Things owned or owed outside of accounts (a home, a car, a mortgage), with values typed in now
+// and then. Each value holds until the next one.
+export const ASSET_KINDS = ['OWN', 'OWE'] as const
+export type AssetKind = (typeof ASSET_KINDS)[number]
+export type AssetValue = { date: string; valueCents: number }
+export type Asset = { id: string; name: string; kind: AssetKind; values: AssetValue[] } // values oldest first
+export const ASSET_NOT_FOUND = 'Asset not found'
+export const LAST_ASSET_VALUE = "An asset needs at least one value. Remove the asset instead."
+
 type WorthAccount = { id: string; type: AccountType; startingBalanceCents: number; startDate: string }
 type WorthTransaction = { date: string; amountCents: number; accountId: string; transferAccountId: string | null }
+type WorthAsset = { kind: AssetKind; values: AssetValue[] }
 
 // "2026-10" → "2026-11"
 function nextMonth(month: string): string {
@@ -127,9 +137,10 @@ const lastDay = (month: string) => {
 // Before it, the balance is worked backward from the starting balance through the transactions
 // recorded before then (like an account started this year with years of imported history).
 // An account counts from its start date or first transaction, whichever is earlier. Balances below
-// zero (a card's) are debts; above zero, assets.
-export function netWorthByMonth(accounts: WorthAccount[], transactions: WorthTransaction[], through: string): NetWorthMonth[] {
-  if (accounts.length === 0) return []
+// zero (a card's) are debts; above zero, assets. Assets and loans count from their first value.
+export function netWorthByMonth(accounts: WorthAccount[], transactions: WorthTransaction[], through: string, assets: WorthAsset[] = []): NetWorthMonth[] {
+  const valued = assets.filter((a) => a.values.length > 0).map((a) => ({ kind: a.kind, values: [...a.values].sort((x, y) => x.date.localeCompare(y.date)) }))
+  if (accounts.length === 0 && valued.length === 0) return []
   const sorted = [...transactions].sort((a, b) => a.date.localeCompare(b.date))
   const byId = new Map(accounts.map((a) => [a.id, a]))
   // When each account first counts, and what it held before any transaction: its starting balance
@@ -148,7 +159,7 @@ export function netWorthByMonth(accounts: WorthAccount[], transactions: WorthTra
       if (t.date < account.startDate) balances.set(account.id, balances.get(account.id)! - cents)
     }
   }
-  const first = [...opened.values()].sort()[0].slice(0, 7)
+  const first = [...opened.values(), ...valued.map((a) => a.values[0].date)].sort()[0].slice(0, 7)
   const apply = (id: string | null, cents: number) => {
     if (id && balances.has(id)) balances.set(id, balances.get(id)! + cents)
   }
@@ -167,6 +178,12 @@ export function netWorthByMonth(accounts: WorthAccount[], transactions: WorthTra
       const balance = balances.get(account.id)!
       if (balance >= 0) assets += balance
       else debts -= balance
+    }
+    for (const asset of valued) {
+      const value = asset.values.findLast((v) => v.date <= end)
+      if (!value) continue
+      if (asset.kind === 'OWN') assets += value.valueCents
+      else debts += value.valueCents
     }
     months.push({ month, assetsCents: assets, debtsCents: debts, netWorthCents: assets - debts })
   }
@@ -194,8 +211,29 @@ export type PlanStore = {
   // null clears the goal
   saveNetWorthGoal(userId: string, goal: NetWorthGoal | null): Promise<NetWorthGoal | null>
   // Everything the net worth chart needs
-  loadWorth(userId: string): Promise<{ accounts: WorthAccount[]; transactions: WorthTransaction[] }>
+  loadWorth(userId: string): Promise<{ accounts: WorthAccount[]; transactions: WorthTransaction[]; assets: WorthAsset[] }>
+  listAssets(userId: string): Promise<Asset[]>
+  createAsset(userId: string, asset: { name: string; kind: AssetKind; value: AssetValue }): Promise<Asset>
+  // null when there's no such asset
+  updateAsset(userId: string, id: string, changes: { name?: string; kind?: AssetKind }): Promise<Asset | null>
+  deleteAsset(userId: string, id: string): Promise<boolean>
+  // Adds a value, or replaces the one on that date
+  setAssetValue(userId: string, id: string, value: AssetValue): Promise<Asset | null>
+  // Throws ValidationError (LAST_ASSET_VALUE) for an asset's only value
+  deleteAssetValue(userId: string, id: string, date: string): Promise<Asset | null>
 }
+
+// Checks a new asset or a change to one. Throws ValidationError.
+export function parseAssetValue(body: Record<string, unknown>): AssetValue {
+  return { date: requireDate(body.date, 'Date'), valueCents: requireBudgetCents(body.valueCents, 'Value') }
+}
+export const parseAssetName = (value: unknown) => requireText(value, 'Name', 100)
+export const parseAssetKind = (value: unknown) => requireOneOf(value, 'Kind', ASSET_KINDS)
+
+const assetSelect = { id: true, name: true, kind: true, values: { select: { date: true, valueCents: true }, orderBy: { date: 'asc' as const } } }
+type AssetRow = { id: string; name: string; kind: AssetKind; values: { date: Date; valueCents: number }[] }
+const assetOf = (row: AssetRow): Asset => ({ ...row, values: row.values.map((v) => ({ date: day(v.date), valueCents: v.valueCents })) })
+const toDate = (date: string) => new Date(`${date}T00:00:00Z`)
 
 const day = (date: Date) => date.toISOString().slice(0, 10)
 
@@ -227,10 +265,57 @@ export function createPlanStore(db: Database): PlanStore {
         db.account.findMany({ where: { userId }, select: { id: true, type: true, startingBalanceCents: true, startDate: true } }),
         db.transaction.findMany({ where: { userId }, select: { date: true, amountCents: true, accountId: true, transferAccountId: true } }),
       ])
+      const assets = await db.asset.findMany({ where: { userId }, select: assetSelect })
       return {
         accounts: accounts.map((a) => ({ ...a, startDate: day(a.startDate) })),
         transactions: transactions.map((t) => ({ ...t, date: day(t.date) })),
+        assets: assets.map(assetOf),
       }
+    },
+
+    listAssets: async (userId) => {
+      const rows = await db.asset.findMany({ where: { userId }, select: assetSelect, orderBy: [{ kind: 'asc' }, { createdAt: 'asc' }] })
+      return rows.map(assetOf)
+    },
+
+    createAsset: async (userId, { name, kind, value }) => {
+      const row = await db.asset.create({
+        data: { userId, name, kind, values: { create: { date: toDate(value.date), valueCents: value.valueCents } } },
+        select: assetSelect,
+      })
+      return assetOf(row)
+    },
+
+    updateAsset: async (userId, id, changes) => {
+      const { count } = await db.asset.updateMany({ where: { id, userId }, data: changes })
+      if (count === 0) return null
+      return assetOf(await db.asset.findUniqueOrThrow({ where: { id }, select: assetSelect }))
+    },
+
+    deleteAsset: async (userId, id) => {
+      const { count } = await db.asset.deleteMany({ where: { id, userId } })
+      return count > 0
+    },
+
+    setAssetValue: async (userId, id, value) => {
+      const owned = await db.asset.findFirst({ where: { id, userId }, select: { id: true } })
+      if (!owned) return null
+      const date = toDate(value.date)
+      await db.assetValue.upsert({
+        where: { assetId_date: { assetId: id, date } },
+        create: { assetId: id, date, valueCents: value.valueCents },
+        update: { valueCents: value.valueCents },
+      })
+      return assetOf(await db.asset.findUniqueOrThrow({ where: { id }, select: assetSelect }))
+    },
+
+    deleteAssetValue: async (userId, id, date) => {
+      const asset = await db.asset.findFirst({ where: { id, userId }, select: assetSelect })
+      if (!asset) return null
+      if (!asset.values.some((v) => day(v.date) === date)) return assetOf(asset)
+      if (asset.values.length === 1) throw new ValidationError(LAST_ASSET_VALUE)
+      await db.assetValue.delete({ where: { assetId_date: { assetId: id, date: toDate(date) } } })
+      return assetOf(await db.asset.findUniqueOrThrow({ where: { id }, select: assetSelect }))
     },
   }
 }

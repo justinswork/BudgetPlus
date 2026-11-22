@@ -33,6 +33,11 @@ enum AccountType {
   FUND
 }
 
+enum AssetKind {
+  OWN // something owned, like a home or a car
+  OWE // a loan, like a mortgage
+}
+
 model User {
   id            String         @id @default(uuid()) @db.Uuid
   // Sign-up and login are handled by Firebase; this links our data to the Firebase account.
@@ -45,6 +50,7 @@ model User {
   otherIncome   OtherIncome[]
   accounts      Account[]
   planSettings  PlanSettings?
+  assets        Asset[]
 
   @@map("users")
 }
@@ -197,4 +203,30 @@ model PlanSettings {
   user              User      @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@map("plan_settings")
+}
+
+// Something owned or owed outside of accounts (a home, a car, a mortgage), with its value typed in
+// now and then. Counts toward net worth.
+model Asset {
+  id        String       @id @default(uuid()) @db.Uuid
+  userId    String       @map("user_id") @db.Uuid
+  name      String
+  kind      AssetKind
+  createdAt DateTime     @default(now()) @map("created_at")
+  user      User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  values    AssetValue[]
+
+  @@index([userId])
+  @@map("assets")
+}
+
+// What an asset was worth (or a loan's balance) as of a date; it stays that until the next one
+model AssetValue {
+  assetId    String   @map("asset_id") @db.Uuid
+  date       DateTime @db.Date
+  valueCents Int      @map("value_cents")
+  asset      Asset    @relation(fields: [assetId], references: [id], onDelete: Cascade)
+
+  @@id([assetId, date])
+  @@map("asset_values")
 }

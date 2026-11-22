@@ -207,7 +207,11 @@ export type PlanSettings = { paycheck: PaycheckPlan | null; netWorthGoal: NetWor
 // GET /api/plan/net-worth
 export type NetWorthMonth = {
   month: string // YYYY-MM
-  assetsCents: number
-  debtsCents: number // owed on cards, as a positive amount
+  assetsCents: number // accounts, plus things owned like a home
+  debtsCents: number // owed on cards and loans, as a positive amount
   netWorthCents: number
 }
+
+// GET /api/plan/assets: things owned or owed outside of accounts, with values typed in now and then
+export type AssetKind = 'OWN' | 'OWE'
+export type Asset = { id: string; name: string; kind: AssetKind; values: { date: string; valueCents: number }[] } // oldest first

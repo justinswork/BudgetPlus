@@ -122,7 +122,8 @@ describe('parseBackup', () => {
       rates: { socialSecurityPercent: 6.2, medicarePercent: 1.45, filingStatus: 'SINGLE', statePercent: 4.25 },
       housingCents: null,
     }
-    const plan = { paycheck, netWorthGoal: { amountCents: 100_000_000, date: null } }
+    const assets = [{ name: 'Home', kind: 'OWN', values: [{ date: '2024-05-01', valueCents: 30_000_000 }, { date: '2026-01-01', valueCents: 34_000_000 }] }]
+    const plan = { paycheck, netWorthGoal: { amountCents: 100_000_000, date: null }, assets }
 
     const backup = parseBackup({ ...valid, version: 6, categories: [], accounts, transactions: [], plan })
 
@@ -131,7 +132,7 @@ describe('parseBackup', () => {
   })
 
   it('reads an older backup with no Plan settings', () => {
-    expect(parseBackup({ ...valid, version: 4, categories: [], accounts: [], transactions: [] }).plan).toEqual({ paycheck: null, netWorthGoal: null })
+    expect(parseBackup({ ...valid, version: 4, categories: [], accounts: [], transactions: [] }).plan).toEqual({ paycheck: null, netWorthGoal: null, assets: [] })
   })
 
   it('reads version 4 accounts', () => {
@@ -158,6 +159,8 @@ describe('parseBackup', () => {
     ['not a backup', { hello: 'world' }, "This isn't a Budget+ backup file"],
     ['a newer version', withChanges({ version: 7 }), 'This backup is version 7; only versions 1 to 6 can be restored'],
     ['a goal on a bank account', withChanges({ version: 6, categories: [], transactions: [], accounts: [{ name: 'Checking', type: 'BANK', startingBalanceCents: 0, startDate: '2026-01-01', targetCents: 500 }] }), 'Account 1: Only a bucket can have a goal'],
+    ['an asset with no values', withChanges({ version: 6, categories: [], transactions: [], accounts: [], plan: { assets: [{ name: 'Home', kind: 'OWN', values: [] }] } }), 'Plan: Asset "Home": needs at least one value'],
+    ['an asset with two values on a date', withChanges({ version: 6, categories: [], transactions: [], accounts: [], plan: { assets: [{ name: 'Car', kind: 'OWN', values: [{ date: '2026-01-01', valueCents: 1 }, { date: '2026-01-01', valueCents: 2 }] }] } }), 'Plan: Asset "Car": has two values on the same date'],
     ['a paycheck plan with no salaries', withChanges({ version: 6, categories: [], transactions: [], accounts: [], plan: { paycheck: { scenarios: [], rates: {} } } }), 'Plan: A paycheck plan needs at least one salary'],
     ['a bucket in an account that is not in the file', withChanges({ version: 5, categories: [], transactions: [], accounts: [{ name: 'Fun money', type: 'FUND', startingBalanceCents: 0, startDate: '2026-01-01', inAccount: 'Savings' }] }), 'Account 1: no account named "Savings" in the backup'],
     ['a bucket in a credit card', withChanges({ version: 5, categories: [], transactions: [], accounts: [{ name: 'Visa', type: 'CREDIT_CARD', startingBalanceCents: 0, startDate: '2026-01-01' }, { name: 'Fun money', type: 'FUND', startingBalanceCents: 0, startDate: '2026-01-01', inAccount: 'Visa' }] }), 'Account 2: A bucket can only go in a bank account'],

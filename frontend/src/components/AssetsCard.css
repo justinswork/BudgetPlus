@@ -1,0 +1,29 @@
+/* Assets and loans on the Net worth page */
+
+.assets-table {
+  margin-top: 16px;
+}
+
+.assets-table .asset-name {
+  font-weight: 500;
+}
+
+.assets-table .asset-history td {
+  padding-top: 4px;
+  padding-bottom: 4px;
+  color: var(--color-muted);
+  font-size: 14px;
+}
+
+.assets-total th,
+.assets-total td {
+  padding: 12px 8px;
+  border-top: 1px solid #d5dae6;
+  font-weight: 600;
+  text-align: left;
+}
+
+.assets-total td.amount {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}

@@ -1,6 +1,6 @@
 import { fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { NetWorthMonth } from '../api/types'
+import type { Asset, NetWorthMonth } from '../api/types'
 import { AuthContext, type AuthState } from '../auth/authContext'
 import { NetWorthPage } from './NetWorthPage'
 
@@ -13,8 +13,25 @@ const months = Array.from({ length: 24 }, (_, i) => {
   return month(`${y}-${m}`, 500000 + i * 30000, i === 23 ? 150000 : 0)
 })
 
-function renderPage(data: NetWorthMonth[] = months) {
-  vi.stubGlobal('fetch', vi.fn(() => Promise.resolve(Response.json({ months: data }))))
+const home: Asset = {
+  id: 'home',
+  name: 'Home',
+  kind: 'OWN',
+  values: [
+    { date: '2024-05-01', valueCents: 30_000_000 },
+    { date: '2025-11-01', valueCents: 34_000_000 },
+  ],
+}
+const mortgage: Asset = { id: 'mortgage', name: 'Mortgage', kind: 'OWE', values: [{ date: '2025-10-01', valueCents: 25_000_000 }] }
+
+let fetchMock: ReturnType<typeof vi.fn>
+
+function renderPage(data: NetWorthMonth[] = months, assets: Asset[] = []) {
+  fetchMock = vi.fn((url: string, init?: RequestInit) => {
+    if (init?.method) return Promise.resolve(init.method === 'DELETE' ? new Response(null, { status: 204 }) : Response.json({}))
+    return Promise.resolve(Response.json(url === '/api/plan/assets' ? assets : { months: data }))
+  })
+  vi.stubGlobal('fetch', fetchMock)
   const auth: AuthState = {
     user: { email: 'test@example.com', displayName: 'Test User' },
     signInWithGoogle: vi.fn(),
@@ -58,5 +75,50 @@ describe('NetWorthPage', () => {
     renderPage([])
 
     expect(await screen.findByText(/Add your accounts on the Accounts page/)).toBeInTheDocument()
+  })
+
+  const sent = (method: string) => fetchMock.mock.calls.filter(([, init]) => init?.method === method).map(([url, init]) => [url, init.body ? JSON.parse(String(init.body)) : undefined])
+
+  it('adds a home', async () => {
+    renderPage()
+    const form = await screen.findByRole('form', { name: 'Add an asset or loan' })
+
+    fireEvent.change(within(form).getByLabelText('Name'), { target: { value: 'Home' } })
+    fireEvent.change(within(form).getByLabelText('Worth'), { target: { value: '340,000' } })
+    fireEvent.change(within(form).getByLabelText('As of'), { target: { value: '2025-11-01' } })
+    fireEvent.click(within(form).getByRole('button', { name: 'Add' }))
+
+    await vi.waitFor(() => expect(sent('POST')).toEqual([['/api/plan/assets', { name: 'Home', kind: 'OWN', valueCents: 34_000_000, date: '2025-11-01' }]]))
+  })
+
+  it('lists assets and loans at their latest value, with what owned less owed comes to', async () => {
+    renderPage(months, [home, mortgage])
+    const homeRow = (await screen.findByText('Home', { selector: '.asset-name' })).closest('tr')!
+
+    expect(homeRow).toHaveTextContent('Owned')
+    expect(homeRow).toHaveTextContent('$340,000.00')
+    expect(homeRow).toHaveTextContent('Nov 1, 2025')
+    expect(screen.getByText('Owned less owed').closest('tr')).toHaveTextContent('$90,000.00')
+  })
+
+  it("updates a home's value as of today", async () => {
+    renderPage(months, [home])
+    fireEvent.click(await screen.findByRole('button', { name: 'Update Home' }))
+
+    fireEvent.change(screen.getByLabelText('Value'), { target: { value: '350,000' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+
+    await vi.waitFor(() => expect(sent('PUT')).toHaveLength(1))
+    expect(sent('PUT')[0]).toEqual(['/api/plan/assets/home/values', { date: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/), valueCents: 35_000_000 }])
+    expect(sent('PATCH')).toEqual([])
+  })
+
+  it('shows past values and removes one', async () => {
+    renderPage(months, [home])
+    fireEvent.click(await screen.findByRole('button', { name: 'Show history for Home' }))
+
+    fireEvent.click(screen.getByRole('button', { name: 'Remove the May 1, 2024 value of Home' }))
+
+    await vi.waitFor(() => expect(sent('DELETE')).toEqual([['/api/plan/assets/home/values/2024-05-01', undefined]]))
   })
 })

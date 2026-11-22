@@ -13,7 +13,7 @@ import {
 } from './categories.ts'
 import type { Database } from './db.ts'
 import { ConflictError, ValidationError } from './errors.ts'
-import { parseNetWorthGoal, parsePaycheckPlan, type NetWorthGoal, type PaycheckPlan } from './plan.ts'
+import { parseAssetKind, parseAssetName, parseAssetValue, parseNetWorthGoal, parsePaycheckPlan, type AssetKind, type AssetValue, type NetWorthGoal, type PaycheckPlan } from './plan.ts'
 import { INCOME_ONLY, TRANSFER_HAS_CATEGORY, TRANSFER_SAME_ACCOUNT } from './transactions.ts'
 import {
   nullable,
@@ -34,13 +34,15 @@ import {
 // backup can be restored into any user. Restoring replaces everything the user had.
 
 export const BACKUP_FORMAT = 'budget-plus-backup'
-// Version 6 added bucket goals and the Plan tab's settings (paycheck calculator, net worth goal);
+// Version 6 added bucket goals and the Plan tab (paycheck calculator, net worth goal, assets);
 // version 5, the bank account each bucket is in; version 4, accounts; version 3, each
 // category's budget history; version 2, income by month. Older files can still be restored: their
 // transactions go in a "Checking" account, and their one budget per category starts in the month
 // the category was added.
 export const BACKUP_VERSION = 6
 const MAX_ACCOUNTS = 200
+const MAX_ASSETS = 100
+const MAX_ASSET_VALUES = 2000
 const MAX_INCOME_ROWS = 2000
 const MAX_CATEGORIES = 500
 const MAX_TRANSACTIONS = 20000
@@ -69,8 +71,9 @@ export type BackupAccount = Omit<AccountInput, 'parentAccountId' | 'targetCents'
   targetDate: string | null
 }
 
-// The Plan tab's saved settings
-export type BackupPlan = { paycheck: PaycheckPlan | null; netWorthGoal: NetWorthGoal | null }
+// The Plan tab's saved settings, and things owned or owed outside of accounts
+export type BackupAsset = { name: string; kind: AssetKind; values: AssetValue[] }
+export type BackupPlan = { paycheck: PaycheckPlan | null; netWorthGoal: NetWorthGoal | null; assets: BackupAsset[] }
 
 // Income sources with every amount they've had (each from its month on), plus one-off other income
 export type BackupIncome = {
@@ -236,7 +239,7 @@ export function parseBackup(raw: unknown): Backup {
     version: BACKUP_VERSION,
     exportedAt: String(body.exportedAt ?? ''),
     income: allIncome,
-    plan: (body.version as number) >= 6 ? parsePlan(body.plan) : { paycheck: null, netWorthGoal: null },
+    plan: (body.version as number) >= 6 ? parsePlan(body.plan) : { paycheck: null, netWorthGoal: null, assets: [] },
     accounts,
     categories,
     transactions,
@@ -253,6 +256,26 @@ function goalOf(a: Record<string, unknown>, hasGoals: boolean): { targetCents: n
   return { targetCents, targetDate }
 }
 
+// Assets in a version 6 backup: each with at least one value, and one value per date
+function parseAssets(raw: unknown): BackupAsset[] {
+  if (!Array.isArray(raw)) throw new ValidationError('Assets must be a list')
+  if (raw.length > MAX_ASSETS) throw new ValidationError(`A backup can have at most ${MAX_ASSETS} assets`)
+  return raw.map((item: unknown, index: number) => {
+    const a = requireObject(item)
+    const name = typeof a.name === 'string' ? a.name : `asset ${index + 1}`
+    try {
+      if (!Array.isArray(a.values) || a.values.length === 0) throw new ValidationError('needs at least one value')
+      if (a.values.length > MAX_ASSET_VALUES) throw new ValidationError(`can have at most ${MAX_ASSET_VALUES} values`)
+      const values = a.values.map((v: unknown) => parseAssetValue(requireObject(v))).sort((x, y) => x.date.localeCompare(y.date))
+      if (new Set(values.map((v) => v.date)).size !== values.length) throw new ValidationError('has two values on the same date')
+      return { name: parseAssetName(a.name), kind: parseAssetKind(a.kind), values }
+    } catch (error) {
+      if (error instanceof ValidationError) throw new ValidationError(`Asset "${name}": ${error.message}`)
+      throw error
+    }
+  })
+}
+
 // The Plan tab's settings in a version 6 backup; either can be null (never saved)
 function parsePlan(raw: unknown): BackupPlan {
   const plan = requireObject(raw ?? {})
@@ -260,6 +283,7 @@ function parsePlan(raw: unknown): BackupPlan {
     return {
       paycheck: nullable(plan.paycheck ?? null, parsePaycheckPlan),
       netWorthGoal: nullable(plan.netWorthGoal ?? null, parseNetWorthGoal),
+      assets: parseAssets(plan.assets ?? []),
     }
   } catch (error) {
     if (error instanceof ValidationError) throw new ValidationError(`Plan: ${error.message}`)
@@ -393,6 +417,11 @@ export function createBackupStore(db: Database): BackupStore {
         },
       })
       const settings = await db.planSettings.findUnique({ where: { userId } })
+      const assets = await db.asset.findMany({
+        where: { userId },
+        orderBy: [{ kind: 'asc' }, { createdAt: 'asc' }],
+        select: { name: true, kind: true, values: { orderBy: { date: 'asc' }, select: { date: true, valueCents: true } } },
+      })
       const categories = await db.category.findMany({
         where: { userId },
         orderBy: { name: 'asc' },
@@ -430,6 +459,7 @@ export function createBackupStore(db: Database): BackupStore {
           netWorthGoal: settings?.netWorthGoalCents
             ? { amountCents: settings.netWorthGoalCents, date: settings.netWorthGoalDate ? day(settings.netWorthGoalDate) : null }
             : null,
+          assets: assets.map((a) => ({ ...a, values: a.values.map((v) => ({ date: day(v.date), valueCents: v.valueCents })) })),
         },
         categories: categories.map((c) => {
           const record = toRecord(c)
@@ -464,6 +494,12 @@ export function createBackupStore(db: Database): BackupStore {
         await tx.incomeSource.deleteMany({ where: { userId } })
         await tx.otherIncome.deleteMany({ where: { userId } })
         await tx.planSettings.deleteMany({ where: { userId } })
+        await tx.asset.deleteMany({ where: { userId } })
+        for (const asset of backup.plan.assets) {
+          await tx.asset.create({
+            data: { userId, name: asset.name, kind: asset.kind, values: { create: asset.values.map((v) => ({ date: toDay(v.date), valueCents: v.valueCents })) } },
+          })
+        }
         const { paycheck, netWorthGoal } = backup.plan
         if (paycheck || netWorthGoal) {
           await tx.planSettings.create({
