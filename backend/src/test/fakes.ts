@@ -39,7 +39,7 @@ import {
   type TransactionStore,
 } from '../transactions.ts'
 import { SOURCE_NAME_TAKEN, type IncomeData, type IncomeStore } from '../income.ts'
-import type { PaycheckPlan, PlanStore } from '../plan.ts'
+import type { NetWorthGoal, PaycheckPlan, PlanStore } from '../plan.ts'
 
 // Test stand-ins for the database and Firebase, so tests run without either.
 
@@ -200,6 +200,8 @@ export function createFakeAccountStore(
     ...account,
     closed: account.closed ?? false,
     parentAccountId: account.parentAccountId ?? null,
+    targetCents: account.targetCents ?? null,
+    targetDate: account.targetDate ?? null,
     balanceCents: balanceOf(account, transactions),
   })
   const othersOf = (userId: string, id?: string) =>
@@ -213,6 +215,7 @@ export function createFakeAccountStore(
     create: async (userId, input) => {
       if (nameTaken(userId, input.name)) throw new ConflictError(ACCOUNT_NAME_TAKEN)
       checkBuckets({ id: '', type: input.type, parentAccountId: input.parentAccountId ?? null }, othersOf(userId))
+      settleParent(input.type, input)
       const row = { id: randomUUID(), userId, ...input }
       accounts.push(row)
       return toAccount(row)
@@ -350,8 +353,14 @@ export function createFakePlanStore(
   transactions: { date: string; amountCents: number; accountId: string; transferAccountId: string | null; userId: string }[] = [],
 ): PlanStore & { paychecks: Map<string, PaycheckPlan> } {
   const paychecks = new Map<string, PaycheckPlan>()
+  const goals = new Map<string, NetWorthGoal | null>()
   return {
     paychecks,
+    getNetWorthGoal: async (userId) => goals.get(userId) ?? null,
+    saveNetWorthGoal: async (userId, goal) => {
+      goals.set(userId, goal)
+      return goal
+    },
     getPaycheck: async (userId) => paychecks.get(userId) ?? null,
     savePaycheck: async (userId, plan) => {
       paychecks.set(userId, plan)

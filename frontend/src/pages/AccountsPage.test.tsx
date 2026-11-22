@@ -7,9 +7,9 @@ import { AccountsPage } from './AccountsPage'
 let accounts: Account[]
 let fetchMock: ReturnType<typeof vi.fn>
 
-const checking: Account = { id: 'acct-1', name: 'Checking', type: 'BANK', startingBalanceCents: 500000, startDate: '2026-10-01', closed: false, parentAccountId: null, balanceCents: 724367 }
-const card: Account = { id: 'acct-2', name: 'Amazon Card', type: 'CREDIT_CARD', startingBalanceCents: -20000, startDate: '2026-10-01', closed: false, parentAccountId: null, balanceCents: -24000 }
-const fund: Account = { id: 'acct-3', name: 'Mortgage fund', type: 'FUND', startingBalanceCents: 0, startDate: '2026-10-01', closed: false, parentAccountId: null, balanceCents: -211230 }
+const checking: Account = { id: 'acct-1', name: 'Checking', type: 'BANK', startingBalanceCents: 500000, startDate: '2026-10-01', closed: false, parentAccountId: null, targetCents: null, targetDate: null, balanceCents: 724367 }
+const card: Account = { id: 'acct-2', name: 'Amazon Card', type: 'CREDIT_CARD', startingBalanceCents: -20000, startDate: '2026-10-01', closed: false, parentAccountId: null, targetCents: null, targetDate: null, balanceCents: -24000 }
+const fund: Account = { id: 'acct-3', name: 'Mortgage fund', type: 'FUND', startingBalanceCents: 0, startDate: '2026-10-01', closed: false, parentAccountId: null, targetCents: null, targetDate: null, balanceCents: -211230 }
 
 // A small stand-in for the API: lists accounts, and answers changes the way the real one does
 function fakeApi(url: string, init?: RequestInit): Response {

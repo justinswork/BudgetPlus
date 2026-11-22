@@ -7,8 +7,8 @@ import { makeCategory } from '../test/factories'
 import { ForecastPage } from './ForecastPage'
 
 const thisMonth = monthOf(today())
-const checking: Account = { id: 'checking', name: 'Checking', type: 'BANK', startingBalanceCents: 0, startDate: '2020-01-01', closed: false, parentAccountId: null, balanceCents: 300000 }
-const visa: Account = { id: 'visa', name: 'Visa', type: 'CREDIT_CARD', startingBalanceCents: 0, startDate: '2020-01-01', closed: false, parentAccountId: null, balanceCents: 0 }
+const checking: Account = { id: 'checking', name: 'Checking', type: 'BANK', startingBalanceCents: 0, startDate: '2020-01-01', closed: false, parentAccountId: null, targetCents: null, targetDate: null, balanceCents: 300000 }
+const visa: Account = { id: 'visa', name: 'Visa', type: 'CREDIT_CARD', startingBalanceCents: 0, startDate: '2020-01-01', closed: false, parentAccountId: null, targetCents: null, targetDate: null, balanceCents: 0 }
 const rent = makeCategory({ id: 'rent', name: 'Rent', kind: 'BILL' })
 
 let n = 0

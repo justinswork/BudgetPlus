@@ -94,9 +94,9 @@ describe('GET /api/accounts', () => {
 
     expect(response.status).toBe(200)
     expect(response.body).toEqual([
-      { id: checkingId, name: 'Checking', type: 'BANK', startingBalanceCents: 500000, startDate: '2026-10-01', closed: false, parentAccountId: null, balanceCents: 500000 - 120000 + 2500 },
-      { id: cardId, name: 'Amazon Card', type: 'CREDIT_CARD', startingBalanceCents: -20000, startDate: '2026-10-01', closed: false, parentAccountId: null, balanceCents: -24000 },
-      { id: fundId, name: 'Car insurance fund', type: 'FUND', startingBalanceCents: 94800, startDate: '2026-10-01', closed: false, parentAccountId: null, balanceCents: 94800 },
+      { id: checkingId, name: 'Checking', type: 'BANK', startingBalanceCents: 500000, startDate: '2026-10-01', closed: false, parentAccountId: null, targetCents: null, targetDate: null, balanceCents: 500000 - 120000 + 2500 },
+      { id: cardId, name: 'Amazon Card', type: 'CREDIT_CARD', startingBalanceCents: -20000, startDate: '2026-10-01', closed: false, parentAccountId: null, targetCents: null, targetDate: null, balanceCents: -24000 },
+      { id: fundId, name: 'Car insurance fund', type: 'FUND', startingBalanceCents: 94800, startDate: '2026-10-01', closed: false, parentAccountId: null, targetCents: null, targetDate: null, balanceCents: 94800 },
     ])
   })
 
@@ -116,7 +116,7 @@ describe('POST /api/accounts', () => {
     const response = await request(app).post('/api/accounts').set(auth).send(newAccount)
 
     expect(response.status).toBe(201)
-    expect(response.body).toEqual({ id: expect.any(String), ...newAccount, closed: false, parentAccountId: null, balanceCents: 0 })
+    expect(response.body).toEqual({ id: expect.any(String), ...newAccount, closed: false, parentAccountId: null, targetCents: null, targetDate: null, balanceCents: 0 })
   })
 
   it('allows a negative starting balance, like a fund that went below zero', async () => {
@@ -290,5 +290,36 @@ describe('buckets in a bank account', () => {
     const response = await request(app).patch(`/api/accounts/${fundId}`).set(auth).send({ type: 'BANK' })
 
     expect(response.body.parentAccountId).toBeNull()
+  })
+})
+
+describe('bucket goals', () => {
+  it('sets and clears a goal on a bucket', async () => {
+    const { app } = setup()
+
+    const set = await request(app).patch(`/api/accounts/${fundId}`).set(auth).send({ targetCents: 120000, targetDate: '2027-06-01' })
+    expect(set.status).toBe(200)
+    expect(set.body).toMatchObject({ targetCents: 120000, targetDate: '2027-06-01' })
+
+    const cleared = await request(app).patch(`/api/accounts/${fundId}`).set(auth).send({ targetCents: null, targetDate: null })
+    expect(cleared.body).toMatchObject({ targetCents: null, targetDate: null })
+  })
+
+  it('rejects a goal on an account that is not a bucket', async () => {
+    const { app } = setup()
+
+    const response = await request(app).patch(`/api/accounts/${checkingId}`).set(auth).send({ targetCents: 120000 })
+
+    expect(response.status).toBe(400)
+    expect(response.body.error).toBe('Only a bucket can have a goal')
+  })
+
+  it("drops a bucket's goal when it becomes another type", async () => {
+    const { app } = setup()
+    await request(app).patch(`/api/accounts/${fundId}`).set(auth).send({ targetCents: 120000 })
+
+    const response = await request(app).patch(`/api/accounts/${fundId}`).set(auth).send({ type: 'BANK' })
+
+    expect(response.body.targetCents).toBeNull()
   })
 })

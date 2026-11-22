@@ -86,31 +86,31 @@ model CategoryBudget {
 }
 
 model Transaction {
-  id          String    @id @default(uuid()) @db.Uuid
-  userId      String    @map("user_id") @db.Uuid
+  id                String        @id @default(uuid()) @db.Uuid
+  userId            String        @map("user_id") @db.Uuid
   // Optional so imported transactions can exist before they're categorized.
-  categoryId  String?   @map("category_id") @db.Uuid
+  categoryId        String?       @map("category_id") @db.Uuid
   // The account the money came out of (or went back into)
-  accountId         String    @map("account_id") @db.Uuid
+  accountId         String        @map("account_id") @db.Uuid
   // Set for a transfer: the money moved from accountId to this account (paying off a credit card,
   // saving into a fund). Transfers aren't spending, so they have no category.
-  transferAccountId String?   @map("transfer_account_id") @db.Uuid
+  transferAccountId String?       @map("transfer_account_id") @db.Uuid
   // Set for money coming in from an income source (a paycheck), or marked as other income (a
   // bonus). Income isn't spending, so it has no category. Its amount is negative: money in.
-  incomeSourceId    String?   @map("income_source_id") @db.Uuid
-  isOtherIncome     Boolean   @default(false) @map("is_other_income")
-  date        DateTime  @db.Date
-  description String
+  incomeSourceId    String?       @map("income_source_id") @db.Uuid
+  isOtherIncome     Boolean       @default(false) @map("is_other_income")
+  date              DateTime      @db.Date
+  description       String
   // Whole cents, never floating point. Positive = money spent, negative = money back (e.g. a refund).
-  amountCents Int       @map("amount_cents")
-  createdAt   DateTime  @default(now()) @map("created_at")
-  updatedAt   DateTime  @updatedAt @map("updated_at")
-  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
-  category    Category? @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+  amountCents       Int           @map("amount_cents")
+  createdAt         DateTime      @default(now()) @map("created_at")
+  updatedAt         DateTime      @updatedAt @map("updated_at")
+  user              User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  category          Category?     @relation(fields: [categoryId], references: [id], onDelete: SetNull)
   // An account with transactions (or transfers into it) can't be deleted
-  account         Account   @relation("TransactionAccount", fields: [accountId], references: [id], onDelete: Restrict)
-  transferAccount Account?  @relation("TransferAccount", fields: [transferAccountId], references: [id], onDelete: Restrict)
-  incomeSource    IncomeSource? @relation(fields: [incomeSourceId], references: [id], onDelete: SetNull)
+  account           Account       @relation("TransactionAccount", fields: [accountId], references: [id], onDelete: Restrict)
+  transferAccount   Account?      @relation("TransferAccount", fields: [transferAccountId], references: [id], onDelete: Restrict)
+  incomeSource      IncomeSource? @relation(fields: [incomeSourceId], references: [id], onDelete: SetNull)
 
   @@index([userId, date])
   @@map("transactions")
@@ -171,6 +171,9 @@ model Account {
   // Buckets only: the bank account the bucket's money sits in. The bank account's total is its own
   // balance plus its buckets'. The app won't delete a bank account that still has buckets.
   parentAccountId      String?       @map("parent_account_id") @db.Uuid
+  // Buckets only: an optional goal to save up to, and when by
+  targetCents          Int?          @map("target_cents")
+  targetDate           DateTime?     @map("target_date") @db.Date
   createdAt            DateTime      @default(now()) @map("created_at")
   user                 User          @relation(fields: [userId], references: [id], onDelete: Cascade)
   parentAccount        Account?      @relation("AccountBuckets", fields: [parentAccountId], references: [id], onDelete: SetNull)
@@ -182,13 +185,16 @@ model Account {
   @@map("accounts")
 }
 
-// The Plan tab's saved settings, one row per user. `paycheck` is the paycheck calculator: its
-// scenarios (current salary and "what ifs") and tax rates, checked by parsePaycheckPlan.
+// The Plan tab's saved settings, one row per user: the paycheck calculator (its scenarios and tax
+// rates, checked by parsePaycheckPlan) and the net worth goal.
 model PlanSettings {
-  userId    String   @id @map("user_id") @db.Uuid
-  paycheck  Json?
-  updatedAt DateTime @updatedAt @map("updated_at")
-  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userId            String    @id @map("user_id") @db.Uuid
+  paycheck          Json?
+  // A goal for net worth, like $1,000,000, and optionally when by
+  netWorthGoalCents Int?      @map("net_worth_goal_cents")
+  netWorthGoalDate  DateTime? @map("net_worth_goal_date") @db.Date
+  updatedAt         DateTime  @updatedAt @map("updated_at")
+  user              User      @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@map("plan_settings")
 }

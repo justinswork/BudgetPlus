@@ -78,6 +78,8 @@ export type Account = AccountInput & {
   id: string
   closed: boolean // no longer used: keeps its transactions but isn't offered for new ones
   parentAccountId: string | null // buckets only: the bank account it's in
+  targetCents: number | null // buckets only: a goal to save up to
+  targetDate: string | null // buckets only: when the goal is for, YYYY-MM-DD
   balanceCents: number // the starting balance plus everything from the start date on
 }
 
@@ -194,7 +196,9 @@ export type PaycheckPlan = {
   housingCents: number | null // monthly rent or mortgage
 }
 
-export type PlanSettings = { paycheck: PaycheckPlan | null }
+export type NetWorthGoal = { amountCents: number; date: string | null }
+
+export type PlanSettings = { paycheck: PaycheckPlan | null; netWorthGoal: NetWorthGoal | null }
 
 // GET /api/plan/net-worth
 export type NetWorthMonth = {

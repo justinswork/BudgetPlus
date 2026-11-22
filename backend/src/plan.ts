@@ -1,7 +1,7 @@
 import type { AccountType } from './accounts.ts'
 import type { Database } from './db.ts'
 import { ValidationError } from './errors.ts'
-import { requireObject, requireOneOf, requireText } from './validation.ts'
+import { nullable, requireCents, requireDate, requireObject, requireOneOf, requireText } from './validation.ts'
 
 // The Plan tab: a paycheck calculator, net worth over time, a forecast, and goals.
 
@@ -150,11 +150,26 @@ export function netWorthByMonth(accounts: WorthAccount[], transactions: WorthTra
   return months
 }
 
+// ------------------------------------------------------------------ net worth goal
+
+export type NetWorthGoal = { amountCents: number; date: string | null }
+
+// A net worth goal sent by the app or found in a backup: an amount above zero, and optionally a date
+export function parseNetWorthGoal(raw: unknown): NetWorthGoal {
+  const body = requireObject(raw)
+  const amountCents = requireCents(body.amountCents, 'Goal')
+  if (amountCents < 0) throw new ValidationError('Goal must be more than zero')
+  return { amountCents, date: nullable(body.date ?? null, (v) => requireDate(v, 'Goal date')) }
+}
+
 // ------------------------------------------------------------------ store
 
 export type PlanStore = {
   getPaycheck(userId: string): Promise<PaycheckPlan | null>
   savePaycheck(userId: string, plan: PaycheckPlan): Promise<PaycheckPlan>
+  getNetWorthGoal(userId: string): Promise<NetWorthGoal | null>
+  // null clears the goal
+  saveNetWorthGoal(userId: string, goal: NetWorthGoal | null): Promise<NetWorthGoal | null>
   // Everything the net worth chart needs
   loadWorth(userId: string): Promise<{ accounts: WorthAccount[]; transactions: WorthTransaction[] }>
 }
@@ -171,6 +186,17 @@ export function createPlanStore(db: Database): PlanStore {
     savePaycheck: async (userId, plan) => {
       await db.planSettings.upsert({ where: { userId }, create: { userId, paycheck: plan }, update: { paycheck: plan } })
       return plan
+    },
+
+    getNetWorthGoal: async (userId) => {
+      const row = await db.planSettings.findUnique({ where: { userId }, select: { netWorthGoalCents: true, netWorthGoalDate: true } })
+      return row?.netWorthGoalCents ? { amountCents: row.netWorthGoalCents, date: row.netWorthGoalDate ? day(row.netWorthGoalDate) : null } : null
+    },
+
+    saveNetWorthGoal: async (userId, goal) => {
+      const data = { netWorthGoalCents: goal?.amountCents ?? null, netWorthGoalDate: goal?.date ? new Date(`${goal.date}T00:00:00Z`) : null }
+      await db.planSettings.upsert({ where: { userId }, create: { userId, ...data }, update: data })
+      return goal
     },
 
     loadWorth: async (userId) => {

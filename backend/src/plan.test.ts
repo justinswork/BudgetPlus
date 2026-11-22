@@ -75,11 +75,11 @@ describe('/api/plan', () => {
   it('starts with no paycheck plan, then saves one for the signed-in user only', async () => {
     const app = createApp(config, fakeDependencies())
 
-    expect((await request(app).get('/api/plan').set(auth)).body).toEqual({ paycheck: null })
+    expect((await request(app).get('/api/plan').set(auth)).body).toEqual({ paycheck: null, netWorthGoal: null })
     const saved = await request(app).put('/api/plan/paycheck').set(auth).send(plan)
     expect(saved.status).toBe(200)
-    expect((await request(app).get('/api/plan').set(auth)).body).toEqual({ paycheck: plan })
-    expect((await request(app).get('/api/plan').set(otherAuth)).body).toEqual({ paycheck: null })
+    expect((await request(app).get('/api/plan').set(auth)).body).toEqual({ paycheck: plan, netWorthGoal: null })
+    expect((await request(app).get('/api/plan').set(otherAuth)).body).toEqual({ paycheck: null, netWorthGoal: null })
   })
 
   it('rejects an invalid paycheck plan', async () => {
@@ -102,6 +102,30 @@ describe('/api/plan', () => {
     const response = await request(app).get('/api/plan/net-worth').set(auth)
 
     expect(response.body).toEqual({ months: [{ month, assetsCents: 50000, debtsCents: 0, netWorthCents: 50000 }] })
+  })
+
+  it('sets and clears the net worth goal', async () => {
+    const app = createApp(config, fakeDependencies())
+
+    const set = await request(app).put('/api/plan/net-worth-goal').set(auth).send({ amountCents: 100_000_000, date: '2045-06-01' })
+    expect(set.body).toEqual({ amountCents: 100_000_000, date: '2045-06-01' })
+    expect((await request(app).get('/api/plan').set(auth)).body.netWorthGoal).toEqual({ amountCents: 100_000_000, date: '2045-06-01' })
+
+    await request(app).put('/api/plan/net-worth-goal').set(auth).send({ amountCents: null })
+    expect((await request(app).get('/api/plan').set(auth)).body.netWorthGoal).toBeNull()
+  })
+
+  it.each([
+    ['a goal below zero', { amountCents: -5 }, 'Goal must be more than zero'],
+    ['a goal of zero', { amountCents: 0 }, "Goal can't be zero"],
+    ['a date that is not real', { amountCents: 500, date: '2045-02-30' }, 'Goal date is not a real date'],
+  ])('rejects %s', async (_case, body, message) => {
+    const app = createApp(config, fakeDependencies())
+
+    const response = await request(app).put('/api/plan/net-worth-goal').set(auth).send(body)
+
+    expect(response.status).toBe(400)
+    expect(response.body.error).toBe(message)
   })
 
   it('needs a signed-in user', async () => {

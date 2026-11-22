@@ -54,7 +54,7 @@ describe('parseBackup', () => {
     const { income: _income, ...version1 } = valid
     const backup = parseBackup({ ...version1, version: 1, monthlyIncomeCents: 400000 })
 
-    expect(backup.version).toBe(5)
+    expect(backup.version).toBe(6)
     // The car insurance category was added in March 2026, before any transaction
     expect(backup.income).toEqual({ sources: [{ name: 'Income', amounts: [{ month: '2026-03', amountCents: 400000 }] }], other: [] })
   })
@@ -97,7 +97,7 @@ describe('parseBackup', () => {
   it("puts an older backup's transactions in a Checking account starting on the first transaction's day", () => {
     const backup = parseBackup(valid)
 
-    expect(backup.accounts).toEqual([{ name: 'Checking', type: 'BANK', startingBalanceCents: 0, startDate: '2026-09-01', closed: false, inAccount: null }])
+    expect(backup.accounts).toEqual([{ name: 'Checking', type: 'BANK', startingBalanceCents: 0, startDate: '2026-09-01', closed: false, inAccount: null, targetCents: null, targetDate: null }])
     expect(backup.transactions.every((t) => t.account === 'Checking')).toBe(true)
   })
 
@@ -110,6 +110,28 @@ describe('parseBackup', () => {
     const backup = parseBackup({ ...valid, version: 5, categories: [], accounts, transactions: [] })
 
     expect(backup.accounts.map((a) => [a.name, a.inAccount])).toEqual([['Savings', null], ['Fun money', 'Savings']])
+  })
+
+  it("reads version 6 bucket goals and the Plan tab's settings", () => {
+    const accounts = [
+      { name: 'Savings', type: 'BANK', startingBalanceCents: 0, startDate: '2026-01-01', inAccount: null },
+      { name: 'House', type: 'FUND', startingBalanceCents: 0, startDate: '2026-01-01', inAccount: 'Savings', targetCents: 4_000_000, targetDate: '2028-06-01' },
+    ]
+    const paycheck = {
+      scenarios: [{ name: 'Current', salaryCents: 10_100_000, paychecksPerYear: 24, traditional401kPercent: 0, roth401kPercent: 5 }],
+      rates: { socialSecurityPercent: 6.2, medicarePercent: 1.45, federalPercent: 15, statePercent: 4.25 },
+      housingCents: null,
+    }
+    const plan = { paycheck, netWorthGoal: { amountCents: 100_000_000, date: null } }
+
+    const backup = parseBackup({ ...valid, version: 6, categories: [], accounts, transactions: [], plan })
+
+    expect(backup.accounts[1]).toMatchObject({ targetCents: 4_000_000, targetDate: '2028-06-01' })
+    expect(backup.plan).toEqual(plan)
+  })
+
+  it('reads an older backup with no Plan settings', () => {
+    expect(parseBackup({ ...valid, version: 4, categories: [], accounts: [], transactions: [] }).plan).toEqual({ paycheck: null, netWorthGoal: null })
   })
 
   it('reads version 4 accounts', () => {
@@ -126,14 +148,17 @@ describe('parseBackup', () => {
 
     const backup = parseBackup({ ...valid, version: 4, categories: [], accounts, transactions })
 
-    expect(backup.accounts).toEqual([{ ...accounts[0], closed: false, inAccount: null }, { ...accounts[1], inAccount: null }])
+    const none = { inAccount: null, targetCents: null, targetDate: null }
+    expect(backup.accounts).toEqual([{ ...accounts[0], closed: false, ...none }, { ...accounts[1], ...none }])
     expect(backup.transactions.map((t) => [t.account, t.transferTo])).toEqual([['Amazon Card', null], ['Checking', 'Amazon Card'], ['Checking', null], ['Checking', null]])
     expect(backup.transactions.map((t) => [t.incomeSource, t.otherIncome])).toEqual([[null, false], [null, false], ['Job', false], [null, true]])
   })
 
   it.each([
     ['not a backup', { hello: 'world' }, "This isn't a Budget+ backup file"],
-    ['a newer version', withChanges({ version: 6 }), 'This backup is version 6; only versions 1 to 5 can be restored'],
+    ['a newer version', withChanges({ version: 7 }), 'This backup is version 7; only versions 1 to 6 can be restored'],
+    ['a goal on a bank account', withChanges({ version: 6, categories: [], transactions: [], accounts: [{ name: 'Checking', type: 'BANK', startingBalanceCents: 0, startDate: '2026-01-01', targetCents: 500 }] }), 'Account 1: Only a bucket can have a goal'],
+    ['a paycheck plan with no salaries', withChanges({ version: 6, categories: [], transactions: [], accounts: [], plan: { paycheck: { scenarios: [], rates: {} } } }), 'Plan: A paycheck plan needs at least one salary'],
     ['a bucket in an account that is not in the file', withChanges({ version: 5, categories: [], transactions: [], accounts: [{ name: 'Fun money', type: 'FUND', startingBalanceCents: 0, startDate: '2026-01-01', inAccount: 'Savings' }] }), 'Account 1: no account named "Savings" in the backup'],
     ['a bucket in a credit card', withChanges({ version: 5, categories: [], transactions: [], accounts: [{ name: 'Visa', type: 'CREDIT_CARD', startingBalanceCents: 0, startDate: '2026-01-01' }, { name: 'Fun money', type: 'FUND', startingBalanceCents: 0, startDate: '2026-01-01', inAccount: 'Visa' }] }), 'Account 2: A bucket can only go in a bank account'],
     ['a bank account in another account', withChanges({ version: 5, categories: [], transactions: [], accounts: [{ name: 'Savings', type: 'BANK', startingBalanceCents: 0, startDate: '2026-01-01' }, { name: 'Checking', type: 'BANK', startingBalanceCents: 0, startDate: '2026-01-01', inAccount: 'Savings' }] }), 'Account 2: Only a bucket can go in another account'],

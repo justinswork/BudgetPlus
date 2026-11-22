@@ -11,6 +11,8 @@ const account = (id: string, type: Account['type'], balanceCents: number): Accou
   startDate: '2026-01-01',
   closed: false,
   parentAccountId: null,
+  targetCents: null,
+  targetDate: null,
   balanceCents,
 })
 const checking = account('checking', 'BANK', 300000)

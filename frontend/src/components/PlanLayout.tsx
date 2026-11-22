@@ -5,6 +5,7 @@ const tabs = [
   { to: '/plan/paycheck', label: 'Paycheck' },
   { to: '/plan/net-worth', label: 'Net worth' },
   { to: '/plan/forecast', label: 'Forecast' },
+  { to: '/plan/goals', label: 'Goals' },
 ]
 
 // The Plan tab: looking ahead (and back) beyond one month, with a tab for each tool

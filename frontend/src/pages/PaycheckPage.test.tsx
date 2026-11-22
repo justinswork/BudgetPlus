@@ -35,7 +35,7 @@ const rowOf = (label: string) => screen.getByRole('rowheader', { name: label }).
 
 describe('PaycheckPage', () => {
   beforeEach(() => {
-    settings = { paycheck: saved }
+    settings = { paycheck: saved, netWorthGoal: null }
   })
 
   afterEach(() => {
@@ -76,7 +76,7 @@ describe('PaycheckPage', () => {
   })
 
   it('removes a what-if salary', async () => {
-    settings = { paycheck: { ...saved, scenarios: [...saved.scenarios, { ...saved.scenarios[0], name: 'New job' }] } }
+    settings = { paycheck: { ...saved, scenarios: [...saved.scenarios, { ...saved.scenarios[0], name: 'New job' }] }, netWorthGoal: null }
     renderPage()
     await screen.findByDisplayValue('New job')
 
@@ -86,7 +86,7 @@ describe('PaycheckPage', () => {
   })
 
   it('starts from typical rates before anything is saved', async () => {
-    settings = { paycheck: null }
+    settings = { paycheck: null, netWorthGoal: null }
     renderPage()
 
     expect(await screen.findByLabelText('Social Security (%)')).toHaveValue('6.2')
