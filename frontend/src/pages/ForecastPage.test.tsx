@@ -27,12 +27,12 @@ const tx = (date: string, amountCents: number, fields: Partial<Transaction> = {}
 // Rent of $900 on the 28th for the last three months, so it's expected again next month
 const transactions = [1, 2, 3].map((back) => tx(`${shiftMonth(thisMonth, -back)}-28`, 90000, { description: 'Landlord', categoryId: 'rent' }))
 
-function renderPage() {
+function renderPage(accounts = [checking, visa], rows = transactions) {
   vi.stubGlobal(
     'fetch',
     vi.fn((url: string) => {
-      if (url.startsWith('/api/transactions')) return Promise.resolve(Response.json(transactions))
-      if (url.startsWith('/api/accounts')) return Promise.resolve(Response.json([checking, visa]))
+      if (url.startsWith('/api/transactions')) return Promise.resolve(Response.json(rows))
+      if (url.startsWith('/api/accounts')) return Promise.resolve(Response.json(accounts))
       if (url.startsWith('/api/categories')) return Promise.resolve(Response.json([rent]))
       return Promise.resolve(Response.json([]))
     }),
@@ -65,6 +65,12 @@ describe('ForecastPage', () => {
     expect(row).toHaveTextContent('Estimated')
     expect(row).toHaveTextContent('$900.00')
     expect(screen.getByRole('status')).toHaveTextContent('Every account stays at or above zero')
+  })
+
+  it('warns about an account that is already below zero', async () => {
+    renderPage([{ ...checking, balanceCents: -5000 }, visa], [])
+
+    expect(await screen.findByRole('list', { name: 'Warnings' })).toHaveTextContent('Checking is already below zero (-$50.00).')
   })
 
   it('warns when a what-if would take an account below zero, and starts over', async () => {

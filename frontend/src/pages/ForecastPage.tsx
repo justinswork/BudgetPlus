@@ -149,7 +149,9 @@ export function ForecastPage() {
         <ul className="forecast-warnings" aria-label="Warnings">
           {problems.map((a) => (
             <li key={a.id} className="dash-notice dash-notice--warning">
-              {a.name} would drop to {formatBalance(a.type, forecast.outlook[a.id].lowestCents)} on {formatDate(forecast.outlook[a.id].lowestDate!)}.
+              {forecast.outlook[a.id].lowestDate
+                ? `${a.name} would drop to ${formatBalance(a.type, forecast.outlook[a.id].lowestCents)} on ${formatDate(forecast.outlook[a.id].lowestDate!)}.`
+                : `${a.name} is already below zero (${formatBalance(a.type, forecast.outlook[a.id].lowestCents)}).`}
             </li>
           ))}
         </ul>
