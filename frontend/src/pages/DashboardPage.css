@@ -318,3 +318,35 @@ a.dash-row-name {
 a.dash-row-name:hover {
   text-decoration: underline;
 }
+
+@media (max-width: 640px) {
+  .dash-hero {
+    padding: 18px;
+    gap: 16px;
+  }
+
+  .dash-hero-value {
+    font-size: 34px;
+  }
+
+  /* The month's totals two to a row */
+  .dash-tiles {
+    grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+    gap: 10px;
+  }
+
+  .dash-tile {
+    padding: 10px 12px;
+  }
+
+  .dash-tile-value {
+    font-size: 18px;
+  }
+}
+
+/* An odd tile out (the third of three) takes the whole row */
+@media (max-width: 640px) {
+  .dash-tile:last-child:nth-child(odd) {
+    grid-column: 1 / -1;
+  }
+}

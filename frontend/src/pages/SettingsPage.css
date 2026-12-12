@@ -40,3 +40,15 @@
 .button-danger:hover:not(:disabled) {
   background: #a51f1f;
 }
+
+/* Phones: the file picker gets the row's full width instead of running past the edge */
+@media (max-width: 640px) {
+  .settings-row .field {
+    flex: 1 1 100%;
+    min-width: 0;
+  }
+
+  .settings-row .field input {
+    width: 100%;
+  }
+}

@@ -89,3 +89,9 @@
 .fund-card-add:hover {
   background: #f6f8fc;
 }
+
+@media (max-width: 640px) {
+  .fund-card-add {
+    min-height: 56px;
+  }
+}

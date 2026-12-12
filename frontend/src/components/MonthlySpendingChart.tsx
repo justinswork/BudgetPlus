@@ -132,31 +132,33 @@ export function MonthlySpendingChart({ months, height = 220 }: Props) {
       </div>
 
       {/* The same numbers for screen readers */}
-      <table className="visually-hidden">
-        <caption>Spending by month</caption>
-        <thead>
-          <tr>
-            <th scope="col">Month</th>
-            <th scope="col">Bills</th>
-            <th scope="col">Expenses</th>
-            <th scope="col">Total</th>
-            {hasIncome && <th scope="col">Income</th>}
-            {hasIncome && <th scope="col">Compared with income</th>}
-          </tr>
-        </thead>
-        <tbody>
-          {months.map((m) => (
-            <tr key={m.month}>
-              <th scope="row">{formatMonth(m.month)}</th>
-              <td>{formatCents(m.billsCents)}</td>
-              <td>{formatCents(m.expensesCents)}</td>
-              <td>{formatCents(m.billsCents + m.expensesCents)}</td>
-              {hasIncome && <td>{incomeOf(m) === null ? 'Not set' : formatCents(incomeOf(m)!)}</td>}
-              {hasIncome && <td>{incomeOf(m) === null ? '' : vsIncome(m.billsCents + m.expensesCents, incomeOf(m)!)}</td>}
+      <div className="visually-hidden">
+        <table>
+          <caption>Spending by month</caption>
+          <thead>
+            <tr>
+              <th scope="col">Month</th>
+              <th scope="col">Bills</th>
+              <th scope="col">Expenses</th>
+              <th scope="col">Total</th>
+              {hasIncome && <th scope="col">Income</th>}
+              {hasIncome && <th scope="col">Compared with income</th>}
             </tr>
-          ))}
-        </tbody>
-      </table>
+          </thead>
+          <tbody>
+            {months.map((m) => (
+              <tr key={m.month}>
+                <th scope="row">{formatMonth(m.month)}</th>
+                <td>{formatCents(m.billsCents)}</td>
+                <td>{formatCents(m.expensesCents)}</td>
+                <td>{formatCents(m.billsCents + m.expensesCents)}</td>
+                {hasIncome && <td>{incomeOf(m) === null ? 'Not set' : formatCents(incomeOf(m)!)}</td>}
+                {hasIncome && <td>{incomeOf(m) === null ? '' : vsIncome(m.billsCents + m.expensesCents, incomeOf(m)!)}</td>}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
     </figure>
   )
 }
