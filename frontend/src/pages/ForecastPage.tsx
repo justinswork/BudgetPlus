@@ -164,7 +164,7 @@ export function ForecastPage() {
       <section className="card" aria-labelledby="outlook-heading">
         <h2 id="outlook-heading">Balances</h2>
         <div className="table-scroll">
-          <table className="table table-navy outlook-table">
+          <table className="table table-navy table-stack outlook-table">
             <thead>
               <tr>
                 <th scope="col">Account</th>
@@ -194,7 +194,7 @@ export function ForecastPage() {
                       </span>
                     </td>
                     <td className="amount">{formatBalance(a.type, o.startCents)}</td>
-                    <td className={goesNegative(a, o.lowestCents) ? 'amount forecast-low' : 'amount'}>
+                    <td className={goesNegative(a, o.lowestCents) ? 'amount forecast-low' : 'amount'} data-label="Lowest">
                       {o.lowestDate ? (
                         <>
                           {formatBalance(a.type, o.lowestCents)} <span className="muted small">{formatDay(o.lowestDate)}</span>
@@ -203,7 +203,9 @@ export function ForecastPage() {
                         <span className="muted">—</span>
                       )}
                     </td>
-                    <td className={goesNegative(a, o.endCents) ? 'amount forecast-low' : 'amount'}>{formatBalance(a.type, o.endCents)}</td>
+                    <td className={goesNegative(a, o.endCents) ? 'amount forecast-low' : 'amount'} data-label={`On ${formatDay(until)}`}>
+                      {formatBalance(a.type, o.endCents)}
+                    </td>
                   </tr>
                 )
               })}
@@ -226,7 +228,7 @@ export function ForecastPage() {
           <p className="muted">Nothing expected through {formatDate(until)}.</p>
         ) : (
           <div className="table-scroll">
-            <table className="table table-navy transactions-table forecast-table">
+            <table className="table table-navy table-stack transactions-table forecast-table">
               <thead>
                 <tr>
                   <th scope="col">Date</th>
@@ -255,7 +257,7 @@ export function ForecastPage() {
                   const newDay = i === 0 || forecast.timeline[i - 1].date !== row.date
                   const balance = shownAccount ? row.balances[shownAccount.id] : 0
                   const balanceCell = (
-                    <td className={shownAccount && goesNegative(shownAccount, balance) ? 'amount forecast-low' : 'amount'}>
+                    <td className={shownAccount && goesNegative(shownAccount, balance) ? 'amount forecast-low' : 'amount'} data-label={shownAccount ? `${shownAccount.name} balance` : 'Balance'}>
                       {shownAccount && (row.accountId === shownAccount.id || row.transferAccountId === shownAccount.id) ? (
                         formatBalance(shownAccount.type, balance)
                       ) : (

@@ -179,7 +179,7 @@ export function GoalsPage() {
           <p className="muted">Add buckets under a bank account on the Accounts page to give them goals.</p>
         ) : (
           <div className="table-scroll">
-            <table className="table table-navy goals-table">
+            <table className="table table-navy table-stack goals-table">
               <thead>
                 <tr>
                   <th scope="col">Bucket</th>
@@ -241,9 +241,9 @@ export function GoalsPage() {
                           <span className="muted">No goal</span>
                         )}
                       </td>
-                      <td className="amount">
+                      <td className="amount stack-detail" data-label={needed ? 'Per month' : undefined}>
                         {needed === undefined ? (
-                          <span className="muted">—</span>
+                          <span className="muted goal-none">—</span>
                         ) : needed === null ? (
                           <span className="goal-late">Date has passed</span>
                         ) : needed === 0 ? (

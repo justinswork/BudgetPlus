@@ -34,3 +34,14 @@
 .worth-down {
   color: var(--color-bad);
 }
+
+@media (max-width: 640px) {
+  .worth-tiles {
+    gap: 12px;
+    margin-bottom: 16px;
+  }
+
+  .worth-tile-value {
+    font-size: 24px;
+  }
+}

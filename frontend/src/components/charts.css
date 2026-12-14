@@ -454,22 +454,6 @@
   }
 }
 
-/* On a phone there's no room for "$1,500 left" under every bar; the tooltip still has it */
-@container (max-width: 420px) {
-  .month-chart-labels .month-chart-status {
-    display: none;
-  }
-}
-
-/* Narrow charts: thinner gaps between bars, so a few years of months still fit */
-@container (max-width: 600px) {
-  .month-chart-bars,
-  .month-chart-labels {
-    --bar-gap: 3px;
-    gap: var(--bar-gap);
-  }
-}
-
 /* Net worth: a line for each month's end, with a soft fill under it */
 .worth-svg {
   position: absolute;
@@ -522,4 +506,29 @@
 
 .worth-chart {
   margin-top: 20px;
+}
+
+/* On a phone there's no room for "$1,500 left" under every bar; the tooltip still has it */
+@container (max-width: 420px) {
+  .month-chart-labels .month-chart-status {
+    display: none;
+  }
+}
+
+/* The net worth line has no gaps between months, so neither do its labels */
+.worth-chart + .month-chart-labels {
+  gap: 0;
+}
+
+/* Narrow charts: thinner gaps between bars, so a few years of months still fit */
+@container (max-width: 600px) {
+  .month-chart-bars,
+  .month-chart-labels {
+    --bar-gap: 3px;
+    gap: var(--bar-gap);
+  }
+
+  .worth-chart + .month-chart-labels {
+    gap: 0;
+  }
 }

@@ -65,27 +65,29 @@ export function NetWorthChart({ months, height = 260 }: { months: NetWorthMonth[
       </div>
 
       {/* The same numbers for screen readers */}
-      <table className="visually-hidden">
-        <caption>Net worth by month</caption>
-        <thead>
-          <tr>
-            <th scope="col">Month</th>
-            <th scope="col">Have</th>
-            <th scope="col">Owe</th>
-            <th scope="col">Net worth</th>
-          </tr>
-        </thead>
-        <tbody>
-          {months.map((m) => (
-            <tr key={m.month}>
-              <th scope="row">{formatMonth(m.month)}</th>
-              <td>{formatCents(m.assetsCents)}</td>
-              <td>{formatCents(m.debtsCents)}</td>
-              <td>{formatCents(m.netWorthCents)}</td>
+      <div className="visually-hidden">
+        <table>
+          <caption>Net worth by month</caption>
+          <thead>
+            <tr>
+              <th scope="col">Month</th>
+              <th scope="col">Have</th>
+              <th scope="col">Owe</th>
+              <th scope="col">Net worth</th>
             </tr>
-          ))}
-        </tbody>
-      </table>
+          </thead>
+          <tbody>
+            {months.map((m) => (
+              <tr key={m.month}>
+                <th scope="row">{formatMonth(m.month)}</th>
+                <td>{formatCents(m.assetsCents)}</td>
+                <td>{formatCents(m.debtsCents)}</td>
+                <td>{formatCents(m.netWorthCents)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
     </figure>
   )
 }

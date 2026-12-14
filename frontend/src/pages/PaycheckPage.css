@@ -77,3 +77,26 @@
 .paycheck-rates-note {
   margin: -6px 0 12px;
 }
+
+/* Phones: labels can wrap and stay put while the salaries scroll sideways */
+@media (max-width: 640px) {
+  .paycheck-table tbody th {
+    position: sticky;
+    left: 0;
+    z-index: 1;
+    min-width: 110px;
+    max-width: 130px;
+    white-space: normal;
+    font-size: 14px;
+    background: var(--color-surface);
+  }
+
+  .paycheck-table td {
+    min-width: 0;
+  }
+
+  .paycheck-table .input-amount,
+  .paycheck-table select {
+    width: 120px;
+  }
+}

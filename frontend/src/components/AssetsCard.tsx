@@ -217,7 +217,7 @@ export function AssetsCard({
         <td className={amountClass(asset.kind)}>
           {signed(asset.kind, v.valueCents)}
         </td>
-        <td>{formatDate(v.date)}</td>
+        <td data-label="As of">{formatDate(v.date)}</td>
         <td className="row-actions">
           {asset.values.length > 1 && (
             <button
@@ -363,7 +363,7 @@ export function AssetsCard({
           <td className={amountClass(asset.kind)}>
             {signed(asset.kind, now.valueCents)}
           </td>
-          <td>{formatDate(now.date)}</td>
+          <td data-label="As of">{formatDate(now.date)}</td>
           <td className="row-actions">
             <button
               type="button"
@@ -397,7 +397,7 @@ export function AssetsCard({
         <td className={amountClass(asset.kind)}>
           {signed(asset.kind, latest(asset).valueCents)}
         </td>
-        <td>{formatDate(latest(asset).date)}</td>
+        <td data-label="As of">{formatDate(latest(asset).date)}</td>
         <td className="row-actions">
           {historyButton(asset)}
           <button
@@ -491,7 +491,7 @@ export function AssetsCard({
 
         {open.length > 0 && (
           <div className="table-scroll">
-            <table className="table table-navy assets-table">
+            <table className="table table-navy table-stack assets-table">
               {head}
               {groups(open, openRow, true)}
               <tfoot>
@@ -515,7 +515,7 @@ export function AssetsCard({
             Their past values still count toward net worth.
           </p>
           <div className="table-scroll">
-            <table className="table table-navy assets-table">
+            <table className="table table-navy table-stack assets-table">
               {head}
               {groups(closed, closedRow, false)}
             </table>

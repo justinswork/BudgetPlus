@@ -70,3 +70,26 @@
 .assets-table td:nth-child(3) {
   white-space: nowrap;
 }
+
+/* Phones: totals get one line across the row instead of one per cell */
+@media (max-width: 640px) {
+  .assets-table .asset-subtotal > :is(th, td),
+  .assets-total > :is(th, td) {
+    border-top: 0;
+  }
+
+  .assets-table .asset-subtotal,
+  .assets-total {
+    border-top: 1px solid var(--color-border);
+  }
+
+  .assets-table .asset-group-heading {
+    padding-bottom: 0;
+    border-bottom: 0;
+  }
+
+  .assets-table .asset-group-heading th {
+    flex: 1 1 100%;
+    padding: 6px 0;
+  }
+}
