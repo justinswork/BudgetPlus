@@ -209,7 +209,7 @@ export function AccountsPage() {
           onChange={(e) => setEdit({ ...edit, startDate: e.target.value })}
         />
       </td>
-      <td className="amount">{formatBalance(account.type, account.balanceCents)}</td>
+      <td className="amount" data-label="Balance">{formatBalance(account.type, account.balanceCents)}</td>
       <td className="row-actions">
         <button type="button" className="link-button" onClick={saveEdit} disabled={saving}>
           Save
@@ -230,8 +230,10 @@ export function AccountsPage() {
         </span>
       </td>
       <td>{ACCOUNT_TYPE_NAMES[account.type]}</td>
-      <td className="amount">{formatBalance(account.type, account.startingBalanceCents)}</td>
-      <td>{formatDate(account.startDate)}</td>
+      <td className="amount" data-label="Started with">
+        {formatBalance(account.type, account.startingBalanceCents)}
+      </td>
+      <td data-label="on">{formatDate(account.startDate)}</td>
       <td className="amount account-balance">{formatBalance(account.type, balanceCents)}</td>
       <td className="row-actions">
         <button type="button" className="link-button" aria-label={`Edit ${account.name}`} onClick={() => startEditing(account)}>
@@ -386,7 +388,7 @@ export function AccountsPage() {
           <p className="muted">Add each place you keep money: bank accounts, credit cards, and buckets for money you set aside.</p>
         ) : (
           <div className="table-scroll">
-            <table className="table table-navy accounts-table">
+            <table className="table table-navy table-stack accounts-table">
               <thead>
                 <tr>
                   <th scope="col">Account</th>
@@ -435,7 +437,7 @@ export function AccountsPage() {
           <h2 id="closed-accounts-heading">Closed accounts</h2>
           <p className="muted small">They keep their transactions but aren't offered for new ones.</p>
           <div className="table-scroll">
-            <table className="table table-navy accounts-table">
+            <table className="table table-navy table-stack accounts-table">
               <thead>
                 <tr>
                   <th scope="col">Account</th>

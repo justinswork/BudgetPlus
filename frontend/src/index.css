@@ -269,7 +269,9 @@ h2 {
 
 /* Tables */
 
+/* Positioned so hidden screen-reader labels inside stay inside, instead of widening the page */
 .table-scroll {
+  position: relative;
   overflow-x: auto;
 }
 
@@ -725,5 +727,276 @@ h2 {
 @media (hover: none) {
   .table-navy tbody tr .row-actions .link-button {
     opacity: 1;
+  }
+}
+
+/* Phones -------------------------------------------------------------------------------------- */
+
+/* The page tabs sit in their own group, so on phones they can take a row of their own */
+.nav-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 24px;
+}
+
+/* A "?" tip never runs off a narrow screen */
+.help-tip-text {
+  max-width: calc(100vw - 48px);
+}
+
+@media (max-width: 640px) {
+  h1 {
+    font-size: 26px;
+  }
+
+  /* Header: Budget+ and the ☰ menu on top, the page tabs in a row under them that scrolls sideways */
+  .site-nav {
+    padding: 8px 16px 0;
+    gap: 0 16px;
+  }
+
+  .site-name {
+    margin-right: 0;
+  }
+
+  .nav-tabs {
+    order: 3;
+    flex: 1 0 100%;
+    flex-wrap: nowrap;
+    gap: 22px;
+    margin: 0 -16px;
+    padding: 0 16px;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  .nav-tab {
+    padding: 6px 0 10px;
+    white-space: nowrap;
+  }
+
+  .page {
+    padding: 20px 16px 40px;
+  }
+
+  .page-intro {
+    margin-bottom: 16px;
+  }
+
+  .card {
+    padding: 16px;
+    margin-bottom: 16px;
+  }
+
+  .form-card-top {
+    flex-wrap: wrap;
+  }
+
+  .page-header {
+    margin-bottom: 16px;
+  }
+
+  /* Form fields share a row two at a time and fill it, instead of each keeping its desktop width */
+  .form-row .field {
+    flex: 1 1 140px;
+    min-width: 0;
+  }
+
+  .form-row .field-grow {
+    flex-basis: 220px;
+  }
+
+  .form-row .field input,
+  .form-row .field select {
+    width: 100%;
+  }
+
+  /* Tables that turn into stacked rows: the name and its main amount on top, the rest in a smaller
+     line under them. Cells with a data-label show it first ("Est. $50.00"). */
+  .table-stack,
+  .table-stack tbody,
+  .table-stack tfoot {
+    display: block;
+    min-width: 0;
+  }
+
+  .table-stack thead {
+    display: none;
+  }
+
+  .table-stack tr {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 2px 12px;
+    padding: 10px 4px;
+    border-bottom: 1px solid var(--color-border);
+  }
+
+  .table-stack tbody tr:last-child {
+    border-bottom: 0;
+  }
+
+  /* Totals: a line above, in bold */
+  .table-stack tfoot tr {
+    margin-top: 4px;
+    border-top: 1px solid #d5dae6;
+    border-bottom: 0;
+  }
+
+  .table.table-stack tfoot tr > * {
+    font-weight: 600;
+  }
+
+  .table.table-stack tr > * {
+    display: block;
+    order: 2;
+    padding: 0;
+    border: 0;
+    font-size: 14px;
+    text-align: left;
+  }
+
+  /* Colors with no weight of their own, so a page's colors (green income, red loans) still win */
+  :where(.table-stack tr > *) {
+    color: var(--color-muted);
+  }
+
+  :where(.table-stack :is(tbody, tfoot) tr > :first-child),
+  :where(.table-stack :is(tbody, tfoot) tr > .amount:not([data-label], .stack-detail)),
+  :where(.table-stack.transactions-table tbody tr > :nth-child(2)) {
+    color: var(--color-text);
+  }
+
+  .table-stack tr > *:empty {
+    display: none;
+  }
+
+  /* The top line: the first cell, and the amount without a label at the right */
+  .table-stack :is(tbody, tfoot) tr > :first-child {
+    order: 0;
+    flex: 1 1 0;
+    min-width: 0;
+    font-size: 16px;
+  }
+
+  .table-stack :is(tbody, tfoot) tr > .amount:not([data-label], .stack-detail) {
+    order: 0;
+    margin-left: auto;
+    font-size: 16px;
+    white-space: nowrap;
+  }
+
+  /* An empty line-break between the top line and the rest */
+  .table-stack tr::before {
+    content: '';
+    order: 1;
+    flex-basis: 100%;
+  }
+
+  .table-stack [data-label]::before {
+    content: attr(data-label) ' ';
+  }
+
+  .table-stack tr > .row-actions {
+    order: 3;
+    margin-left: auto;
+  }
+
+  .table-stack .row-actions .link-button {
+    padding: 6px 0;
+  }
+
+  /* Always shown, since there's no mouse to bring them up */
+  .table-stack.table-navy tbody tr .row-actions .link-button {
+    opacity: 1;
+  }
+
+  .table-stack .row-actions .link-button:first-child {
+    margin-left: 0;
+  }
+
+  /* No hover highlight on a phone */
+  .table-stack.table-navy tbody tr:not(.editing-row):hover td {
+    background: none;
+    box-shadow: none;
+  }
+
+  /* Editing a row: each field on a line of its own, full width */
+  .table-stack .editing-row {
+    background: #f3f6fd;
+    border-radius: 8px;
+  }
+
+  .table-stack .editing-row > * {
+    flex: 1 1 100%;
+    order: 0;
+    background: none !important;
+  }
+
+  .table-stack .editing-row > .row-actions {
+    text-align: left;
+  }
+
+  .table-stack .editing-row .cell-input,
+  .table-stack .editing-row .input-amount {
+    width: 100%;
+  }
+
+  /* Transactions: the date heads each day, then the description and amount, then account and
+     category. The sort and filter controls stay on top, in the navy bar. */
+  .table-stack.transactions-table thead {
+    display: block;
+  }
+
+  .table-stack.transactions-table thead tr {
+    align-items: center;
+    gap: 8px 14px;
+    padding: 8px 12px;
+    background: var(--band);
+    border: 0;
+    border-radius: 8px;
+  }
+
+  .table-stack.transactions-table thead tr::before {
+    display: none;
+  }
+
+  .table-stack.transactions-table thead th {
+    order: 0;
+    flex: 0 1 auto;
+    min-width: 0;
+    color: var(--band-muted);
+    background: none;
+    border-radius: 0;
+  }
+
+  .table-stack.transactions-table thead th:not(:has(button, select)) {
+    display: none;
+  }
+
+  .table-stack :is(tbody, tfoot) tr > .transaction-date {
+    order: -1;
+    flex: 1 0 100%;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--color-muted);
+  }
+
+  .table-stack.transactions-table .day-start td {
+    border-top: 0;
+  }
+
+  .table-stack.transactions-table tbody tr > :nth-child(2) {
+    order: 0;
+    flex: 1 1 0;
+    min-width: 0;
+    font-size: 16px;
+  }
+
+  /* A file picker never runs past the edge */
+  input[type='file'] {
+    max-width: 100%;
+    box-sizing: border-box;
   }
 }

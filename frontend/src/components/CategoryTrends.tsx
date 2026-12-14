@@ -82,19 +82,21 @@ function CategoryTrend({ category, months }: { category: CategorySpending; month
       </div>
 
       {/* The same numbers for screen readers */}
-      <table className="visually-hidden">
-        <caption>{category.name} by month</caption>
-        <tbody>
-          {months.map((month, i) => (
-            <tr key={month}>
-              <th scope="row">{formatMonth(month)}</th>
-              <td>
-                <Link to={transactionsLink(category, month)}>{formatCents(category.byMonthCents[i])}</Link>
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
+      <div className="visually-hidden">
+        <table>
+          <caption>{category.name} by month</caption>
+          <tbody>
+            {months.map((month, i) => (
+              <tr key={month}>
+                <th scope="row">{formatMonth(month)}</th>
+                <td>
+                  <Link to={transactionsLink(category, month)}>{formatCents(category.byMonthCents[i])}</Link>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
     </li>
   )
 }

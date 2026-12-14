@@ -107,3 +107,25 @@
   width: 100%;
   margin-top: 10px;
 }
+
+/* Phones: ‹ November 2026 › stays on one line */
+@media (max-width: 640px) {
+  .month-picker {
+    flex-wrap: nowrap;
+  }
+
+  .month-picker-title {
+    flex: 1;
+    min-width: 0;
+    font-size: 24px;
+  }
+
+  .month-picker-name {
+    width: 100%;
+    min-width: 0;
+  }
+
+  .month-calendar {
+    left: 0;
+  }
+}

@@ -170,8 +170,8 @@
 /* Income: a dashed line at each month's income, so a raise shows as a step */
 .month-chart-income {
   position: absolute;
-  left: -4px;
-  right: -4px;
+  left: calc(var(--bar-gap, 8px) / -2);
+  right: calc(var(--bar-gap, 8px) / -2);
   border-top: 2px dashed var(--color-text);
   pointer-events: none;
 }
@@ -451,5 +451,21 @@
 @container (max-width: 600px) {
   .month-chart-labels.many .month-chart-status {
     display: none;
+  }
+}
+
+/* On a phone there's no room for "$1,500 left" under every bar; the tooltip still has it */
+@container (max-width: 420px) {
+  .month-chart-labels .month-chart-status {
+    display: none;
+  }
+}
+
+/* Narrow charts: thinner gaps between bars, so a few years of months still fit */
+@container (max-width: 600px) {
+  .month-chart-bars,
+  .month-chart-labels {
+    --bar-gap: 3px;
+    gap: var(--bar-gap);
   }
 }

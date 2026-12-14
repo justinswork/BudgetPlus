@@ -11,6 +11,7 @@
 /* Options sit on a soft gray track; the chosen one is a navy pill like the main buttons */
 .range-toggle .button {
   min-height: 36px;
+  white-space: nowrap;
   padding: 0 14px;
   font-size: 15px;
   color: var(--color-muted);
@@ -28,4 +29,19 @@
   color: #ffffff;
   background: var(--band);
   box-shadow: 0 2px 6px rgb(11 16 32 / 0.2);
+}
+
+/* Phones: the time ranges stretch across the screen */
+@media (max-width: 640px) {
+  .range-toggle {
+    display: flex;
+    width: 100%;
+    box-sizing: border-box;
+  }
+
+  .range-toggle .button {
+    flex: 1;
+    padding: 0 6px;
+    font-size: 14px;
+  }
 }

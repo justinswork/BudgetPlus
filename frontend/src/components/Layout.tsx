@@ -29,11 +29,13 @@ export function Layout() {
           <Link to="/" className="site-name">
             Budget<span className="site-plus">+</span>
           </Link>
-          {tabs.map((tab) => (
-            <NavLink key={tab.to} to={tab.to} end className="nav-tab">
-              {tab.label}
-            </NavLink>
-          ))}
+          <div className="nav-tabs">
+            {tabs.map((tab) => (
+              <NavLink key={tab.to} to={tab.to} end className="nav-tab">
+                {tab.label}
+              </NavLink>
+            ))}
+          </div>
           <UserMenu />
         </nav>
       </header>

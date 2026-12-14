@@ -49,3 +49,14 @@
   background: none;
   box-shadow: none;
 }
+
+/* Phones: a bucket's whole row is indented under its bank account */
+@media (max-width: 640px) {
+  .accounts-table .bucket-row {
+    padding-left: 24px;
+  }
+
+  .accounts-table .bucket-row td:first-child {
+    padding-left: 0;
+  }
+}

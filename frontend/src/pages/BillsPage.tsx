@@ -100,7 +100,7 @@ export function BillsPage() {
               </p>
             ) : (
               <div className="table-scroll">
-                <table className="table table-navy">
+                <table className="table table-navy table-stack">
                   <thead>
                     <tr>
                       <th scope="col">Bill</th>
@@ -137,9 +137,9 @@ export function BillsPage() {
                             </span>
                           )}
                         </td>
-                        <td className="amount">{bill.estimateCents === null ? <span className="muted">—</span> : formatCents(bill.estimateCents)}</td>
+                        <td className="amount" data-label="Est.">{bill.estimateCents === null ? <span className="muted">—</span> : formatCents(bill.estimateCents)}</td>
                         <td className="amount">{bill.state === 'paid' ? formatCents(bill.paidCents) : <span className="muted">—</span>}</td>
-                        <td className="amount muted">{differenceText(bill)}</td>
+                        <td className="amount muted" data-label="Difference">{differenceText(bill)}</td>
                       </tr>
                     ))}
                   </tbody>
@@ -148,7 +148,7 @@ export function BillsPage() {
                       <th scope="row" colSpan={2}>
                         Total
                       </th>
-                      <td className="amount">{formatCents(estimateTotal)}</td>
+                      <td className="amount" data-label="Est.">{formatCents(estimateTotal)}</td>
                       <td className="amount">{formatCents(paidTotal)}</td>
                       <td />
                     </tr>
