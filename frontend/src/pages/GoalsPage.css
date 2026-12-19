@@ -1,0 +1,74 @@
+/* Goals: net worth on top, then a row per bucket */
+
+.goal-line {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.goal-amount {
+  font-size: 22px;
+  font-weight: 700;
+}
+
+.goal-amount .muted {
+  font-size: 16px;
+  font-weight: 400;
+}
+
+.goal-notes {
+  margin: 12px 0 0;
+  padding-left: 18px;
+  color: var(--color-muted);
+}
+
+.goal-actions {
+  display: flex;
+  gap: 16px;
+}
+
+.goal-empty {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
+.goal-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 12px;
+}
+
+.goal-form .field {
+  margin: 0;
+}
+
+.goals-table .goal-cell {
+  min-width: 220px;
+}
+
+.goal-bucket-name {
+  display: block;
+  font-weight: 500;
+}
+
+.goal-bucket-bank {
+  display: block;
+}
+
+.goal-late {
+  color: var(--color-bad);
+}
+
+.goal-done {
+  color: var(--color-good);
+  font-weight: 600;
+}
+
+/* Setting a goal is the point of this table, so its buttons always show */
+.goals-table tbody tr .row-actions .link-button {
+  opacity: 1;
+}

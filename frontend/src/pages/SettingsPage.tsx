@@ -92,7 +92,7 @@ export function SettingsPage() {
   const restore = async () => {
     if (!backupFile) return
     const confirmed = window.confirm(
-      'Replace all of your data with this backup? Your current income, categories, and transactions will be deleted. This can’t be undone.',
+      'Replace all of your data with this backup? Your current income, categories, and transactions will be deleted, for everyone who shares this budget. This can’t be undone.',
     )
     if (!confirmed) return
     setError(null)

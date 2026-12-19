@@ -2,7 +2,7 @@ import { NavLink, Outlet } from 'react-router'
 import { monthOf, today } from '../dates'
 import { useMonth } from '../useMonth'
 import { MonthPicker } from './MonthPicker'
-import './MonthLayout.css'
+import './PageBand.css'
 
 const tabs = [
   { to: '/', label: 'Dashboard' },
@@ -16,11 +16,11 @@ export function MonthLayout() {
   const search = month === monthOf(today()) ? '' : `?month=${month}`
   return (
     <>
-      <div className="month-band">
+      <div className="page-band">
         <MonthPicker month={month} onChange={setMonth} />
-        <nav aria-label="Month views" className="month-tabs">
+        <nav aria-label="Month views" className="page-tabs">
           {tabs.map((tab) => (
-            <NavLink key={tab.to} to={{ pathname: tab.to, search }} end className="month-tab">
+            <NavLink key={tab.to} to={{ pathname: tab.to, search }} end className="page-tab">
               {tab.label}
             </NavLink>
           ))}

@@ -1,4 +1,4 @@
-import { ACCOUNT_TYPES, checkBuckets, DEFAULT_ACCOUNT_NAME, type AccountInput } from './accounts.ts'
+import { ACCOUNT_TYPES, checkBuckets, DEFAULT_ACCOUNT_NAME, ONLY_BUCKETS_HAVE_GOALS, type AccountInput } from './accounts.ts'
 import {
   BUDGET_TYPES,
   budgetRowData,
@@ -13,6 +13,7 @@ import {
 } from './categories.ts'
 import type { Database } from './db.ts'
 import { ConflictError, ValidationError } from './errors.ts'
+import { parseAssetKind, parseAssetName, parseAssetValue, parseNetWorthGoal, parsePaycheckPlan, type AssetKind, type AssetValue, type NetWorthGoal, type PaycheckPlan } from './plan.ts'
 import { INCOME_ONLY, TRANSFER_HAS_CATEGORY, TRANSFER_SAME_ACCOUNT } from './transactions.ts'
 import {
   nullable,
@@ -33,12 +34,15 @@ import {
 // backup can be restored into any user. Restoring replaces everything the user had.
 
 export const BACKUP_FORMAT = 'budget-plus-backup'
-// Version 5 added the bank account each bucket is in; version 4, accounts; version 3, each
+// Version 6 added bucket goals and the Plan tab (paycheck calculator, net worth goal, assets);
+// version 5, the bank account each bucket is in; version 4, accounts; version 3, each
 // category's budget history; version 2, income by month. Older files can still be restored: their
 // transactions go in a "Checking" account, and their one budget per category starts in the month
 // the category was added.
-export const BACKUP_VERSION = 5
+export const BACKUP_VERSION = 6
 const MAX_ACCOUNTS = 200
+const MAX_ASSETS = 100
+const MAX_ASSET_VALUES = 2000
 const MAX_INCOME_ROWS = 2000
 const MAX_CATEGORIES = 500
 const MAX_TRANSACTIONS = 20000
@@ -61,9 +65,15 @@ export type BackupTransaction = {
   otherIncome: boolean // money in marked as other income
 }
 
-export type BackupAccount = Omit<AccountInput, 'parentAccountId'> & {
+export type BackupAccount = Omit<AccountInput, 'parentAccountId' | 'targetCents' | 'targetDate'> & {
   inAccount: string | null // for a bucket, the name of the bank account it's in
+  targetCents: number | null // for a bucket, its goal
+  targetDate: string | null
 }
+
+// The Plan tab's saved settings, and things owned or owed outside of accounts
+export type BackupAsset = { name: string; kind: AssetKind; closed: boolean; values: AssetValue[] }
+export type BackupPlan = { paycheck: PaycheckPlan | null; netWorthGoal: NetWorthGoal | null; assets: BackupAsset[] }
 
 // Income sources with every amount they've had (each from its month on), plus one-off other income
 export type BackupIncome = {
@@ -79,6 +89,7 @@ export type Backup = {
   accounts: BackupAccount[]
   categories: BackupCategory[]
   transactions: BackupTransaction[]
+  plan: BackupPlan
 }
 
 // Checks a backup file from the user against every rule the app enforces, so restoring it can't
@@ -86,7 +97,7 @@ export type Backup = {
 export function parseBackup(raw: unknown): Backup {
   const body = requireObject(raw)
   if (body.format !== BACKUP_FORMAT) throw new ValidationError("This isn't a Budget+ backup file")
-  if (![1, 2, 3, 4, BACKUP_VERSION].includes(body.version as number)) {
+  if (![1, 2, 3, 4, 5, BACKUP_VERSION].includes(body.version as number)) {
     throw new ValidationError(`This backup is version ${String(body.version)}; only versions 1 to ${BACKUP_VERSION} can be restored`)
   }
 
@@ -168,7 +179,7 @@ export function parseBackup(raw: unknown): Backup {
   }
 
   const hasAccounts = (body.version as number) >= 4
-  const accounts = hasAccounts ? parseAccounts(body.accounts, (body.version as number) >= 5) : []
+  const accounts = hasAccounts ? parseAccounts(body.accounts, body.version as number) : []
   const accountNames = new Set(accounts.map((a) => a.name))
 
   if (!Array.isArray(body.transactions)) throw new ValidationError('The backup has no transactions list')
@@ -220,7 +231,7 @@ export function parseBackup(raw: unknown): Backup {
   if (!hasAccounts && transactions.length > 0) {
     // Starting at $0 on the first transaction's day
     const startDate = transactions.map((t) => t.date).sort()[0]
-    accounts.push({ name: DEFAULT_ACCOUNT_NAME, type: 'BANK', startingBalanceCents: 0, startDate, closed: false, inAccount: null })
+    accounts.push({ name: DEFAULT_ACCOUNT_NAME, type: 'BANK', startingBalanceCents: 0, startDate, closed: false, inAccount: null, targetCents: null, targetDate: null })
   }
 
   return {
@@ -228,14 +239,62 @@ export function parseBackup(raw: unknown): Backup {
     version: BACKUP_VERSION,
     exportedAt: String(body.exportedAt ?? ''),
     income: allIncome,
+    plan: (body.version as number) >= 6 ? parsePlan(body.plan) : { paycheck: null, netWorthGoal: null, assets: [] },
     accounts,
     categories,
     transactions,
   }
 }
 
-// `hasBuckets`: version 5 and later say which bank account each bucket is in
-function parseAccounts(raw: unknown, hasBuckets: boolean): BackupAccount[] {
+// A bucket's goal in a version 6 backup: only buckets can have one, and it's more than zero
+function goalOf(a: Record<string, unknown>, hasGoals: boolean): { targetCents: number | null; targetDate: string | null } {
+  if (!hasGoals) return { targetCents: null, targetDate: null }
+  const targetCents = nullable(a.targetCents ?? null, (v) => requireCents(v, 'Goal'))
+  const targetDate = nullable(a.targetDate ?? null, (v) => requireDate(v, 'Goal date'))
+  if (targetCents !== null && targetCents < 0) throw new ValidationError('Goal must be more than zero')
+  if ((targetCents !== null || targetDate !== null) && a.type !== 'FUND') throw new ValidationError(ONLY_BUCKETS_HAVE_GOALS)
+  return { targetCents, targetDate }
+}
+
+// Assets in a version 6 backup: each with at least one value, and one value per date
+function parseAssets(raw: unknown): BackupAsset[] {
+  if (!Array.isArray(raw)) throw new ValidationError('Assets must be a list')
+  if (raw.length > MAX_ASSETS) throw new ValidationError(`A backup can have at most ${MAX_ASSETS} assets`)
+  return raw.map((item: unknown, index: number) => {
+    const a = requireObject(item)
+    const name = typeof a.name === 'string' ? a.name : `asset ${index + 1}`
+    try {
+      if (!Array.isArray(a.values) || a.values.length === 0) throw new ValidationError('needs at least one value')
+      if (a.values.length > MAX_ASSET_VALUES) throw new ValidationError(`can have at most ${MAX_ASSET_VALUES} values`)
+      const values = a.values.map((v: unknown) => parseAssetValue(requireObject(v))).sort((x, y) => x.date.localeCompare(y.date))
+      if (new Set(values.map((v) => v.date)).size !== values.length) throw new ValidationError('has two values on the same date')
+      return { name: parseAssetName(a.name), kind: parseAssetKind(a.kind), closed: a.closed === true, values }
+    } catch (error) {
+      if (error instanceof ValidationError) throw new ValidationError(`Asset "${name}": ${error.message}`)
+      throw error
+    }
+  })
+}
+
+// The Plan tab's settings in a version 6 backup; either can be null (never saved)
+function parsePlan(raw: unknown): BackupPlan {
+  const plan = requireObject(raw ?? {})
+  try {
+    return {
+      paycheck: nullable(plan.paycheck ?? null, parsePaycheckPlan),
+      netWorthGoal: nullable(plan.netWorthGoal ?? null, parseNetWorthGoal),
+      assets: parseAssets(plan.assets ?? []),
+    }
+  } catch (error) {
+    if (error instanceof ValidationError) throw new ValidationError(`Plan: ${error.message}`)
+    throw error
+  }
+}
+
+// Version 5 and later say which bank account each bucket is in; version 6 and later, bucket goals
+function parseAccounts(raw: unknown, version: number): BackupAccount[] {
+  const hasBuckets = version >= 5
+  const hasGoals = version >= 6
   if (!Array.isArray(raw)) throw new ValidationError('The backup has no accounts list')
   if (raw.length > MAX_ACCOUNTS) throw new ValidationError(`A backup can have at most ${MAX_ACCOUNTS} accounts`)
   const names = new Set<string>()
@@ -252,6 +311,7 @@ function parseAccounts(raw: unknown, hasBuckets: boolean): BackupAccount[] {
         startDate: requireDate(a.startDate, 'Start date'),
         closed: a.closed === true,
         inAccount: hasBuckets ? nullable(a.inAccount ?? null, (v) => requireText(v, 'In account', 100)) : null,
+        ...goalOf(a, hasGoals),
       }
     } catch (error) {
       if (error instanceof ValidationError) throw new ValidationError(`Account ${index + 1}: ${error.message}`)
@@ -345,7 +405,22 @@ export function createBackupStore(db: Database): BackupStore {
       const accounts = await db.account.findMany({
         where: { userId },
         orderBy: { createdAt: 'asc' },
-        select: { name: true, type: true, startingBalanceCents: true, startDate: true, closed: true, parentAccount: { select: { name: true } } },
+        select: {
+          name: true,
+          type: true,
+          startingBalanceCents: true,
+          startDate: true,
+          closed: true,
+          parentAccount: { select: { name: true } },
+          targetCents: true,
+          targetDate: true,
+        },
+      })
+      const settings = await db.planSettings.findUnique({ where: { userId } })
+      const assets = await db.asset.findMany({
+        where: { userId },
+        orderBy: [{ kind: 'asc' }, { createdAt: 'asc' }],
+        select: { name: true, kind: true, closed: true, values: { orderBy: { date: 'asc' }, select: { date: true, valueCents: true } } },
       })
       const categories = await db.category.findMany({
         where: { userId },
@@ -373,7 +448,19 @@ export function createBackupStore(db: Database): BackupStore {
         version: BACKUP_VERSION,
         exportedAt: new Date().toISOString(),
         income: { sources, other },
-        accounts: accounts.map(({ parentAccount, ...a }) => ({ ...a, startDate: day(a.startDate), inAccount: parentAccount?.name ?? null })),
+        accounts: accounts.map(({ parentAccount, ...a }) => ({
+          ...a,
+          startDate: day(a.startDate),
+          targetDate: a.targetDate ? day(a.targetDate) : null,
+          inAccount: parentAccount?.name ?? null,
+        })),
+        plan: {
+          paycheck: settings?.paycheck ? parsePaycheckPlan(settings.paycheck) : null,
+          netWorthGoal: settings?.netWorthGoalCents
+            ? { amountCents: settings.netWorthGoalCents, date: settings.netWorthGoalDate ? day(settings.netWorthGoalDate) : null }
+            : null,
+          assets: assets.map((a) => ({ ...a, values: a.values.map((v) => ({ date: day(v.date), valueCents: v.valueCents })) })),
+        },
         categories: categories.map((c) => {
           const record = toRecord(c)
           return {
@@ -406,6 +493,24 @@ export function createBackupStore(db: Database): BackupStore {
         await tx.category.deleteMany({ where: { userId } })
         await tx.incomeSource.deleteMany({ where: { userId } })
         await tx.otherIncome.deleteMany({ where: { userId } })
+        await tx.planSettings.deleteMany({ where: { userId } })
+        await tx.asset.deleteMany({ where: { userId } })
+        for (const asset of backup.plan.assets) {
+          await tx.asset.create({
+            data: { userId, name: asset.name, kind: asset.kind, closed: asset.closed, values: { create: asset.values.map((v) => ({ date: toDay(v.date), valueCents: v.valueCents })) } },
+          })
+        }
+        const { paycheck, netWorthGoal } = backup.plan
+        if (paycheck || netWorthGoal) {
+          await tx.planSettings.create({
+            data: {
+              userId,
+              paycheck: paycheck ?? undefined,
+              netWorthGoalCents: netWorthGoal?.amountCents ?? null,
+              netWorthGoalDate: netWorthGoal?.date ? toDay(netWorthGoal.date) : null,
+            },
+          })
+        }
         const sourceIdByName = new Map<string, string>()
         for (const source of backup.income.sources) {
           const created = await tx.incomeSource.create({
@@ -418,7 +523,10 @@ export function createBackupStore(db: Database): BackupStore {
 
         const accountIdByName = new Map<string, string>()
         for (const { inAccount: _inAccount, ...a } of backup.accounts) {
-          const created = await tx.account.create({ data: { userId, ...a, startDate: toDay(a.startDate) }, select: { id: true } })
+          const created = await tx.account.create({
+            data: { userId, ...a, startDate: toDay(a.startDate), targetDate: a.targetDate ? toDay(a.targetDate) : null },
+            select: { id: true },
+          })
           accountIdByName.set(a.name, created.id)
         }
         // Then put each bucket in its bank account, now that every account exists

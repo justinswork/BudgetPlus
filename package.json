@@ -11,6 +11,8 @@
   "scripts": {
     "dev": "concurrently --names api,web --prefix-colors cyan,magenta \"npm run dev -w backend\" \"npm run dev -w frontend\"",
     "build": "npm run build --workspaces",
+    "release": "npm run build && npm run db:deploy:production -w backend",
+    "start:production": "npm run start:production -w backend",
     "typecheck": "npm run typecheck --workspaces",
     "lint": "npm run lint --workspaces",
     "test": "npm run test --workspaces"

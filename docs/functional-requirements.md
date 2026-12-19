@@ -8,3 +8,4 @@
 •	FR-8: The system shall show each expense's amount spent against its limit, marked green when under and red when over.
 •	FR-9: The system shall let the user give a bill a frequency (every N months) and a next due date.
 •	FR-10: The system shall let the user switch between months on the dashboard.
+•	FR-11: The system shall let the user invite another Google account by email to share their budget, so both sign in to the same data.

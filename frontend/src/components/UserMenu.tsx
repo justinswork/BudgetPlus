@@ -3,8 +3,8 @@ import { Link } from 'react-router'
 import { useAuth } from '../auth/useAuth'
 import './UserMenu.css'
 
-// The ☰ button in the top-right corner, opening a small menu with who's signed in, Settings,
-// and Sign out. Closes when an item is picked, on a click outside it, or with Escape.
+// The ☰ button in the top-right corner, opening a small menu with who's signed in, Share budget,
+// Settings, and Sign out. Closes when an item is picked, on a click outside it, or with Escape.
 export function UserMenu() {
   const { user, signOut } = useAuth()
   const [open, setOpen] = useState(false)
@@ -52,6 +52,9 @@ export function UserMenu() {
             <strong>{user?.displayName ?? user?.email}</strong>
             {user?.displayName && user.email && <span className="muted small">{user.email}</span>}
           </div>
+          <Link to="/sharing" className="user-menu-item" onClick={() => setOpen(false)}>
+            Share budget
+          </Link>
           <Link to="/settings" className="user-menu-item" onClick={() => setOpen(false)}>
             Settings
           </Link>

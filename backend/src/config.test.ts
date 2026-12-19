@@ -18,6 +18,12 @@ describe('loadConfig', () => {
     })
   })
 
+  it('reads where the built frontend is, when the API should serve it', () => {
+    const config = loadConfig({ ...requiredSettings, FRONTEND_DIR: '../frontend/dist' })
+
+    expect(config.frontendDir).toBe('../frontend/dist')
+  })
+
   it('fails with a helpful message when DATABASE_URL is missing', () => {
     expect(() => loadConfig({ FIREBASE_PROJECT_ID: 'x' })).toThrow(/DATABASE_URL is not set/)
   })

@@ -19,12 +19,17 @@ export type AccountInput = {
   closed?: boolean
   // Buckets only: the bank account it sits in. Left out = none.
   parentAccountId?: string | null
+  // Buckets only: a goal to save up to, and optionally when by. Left out = none.
+  targetCents?: number | null
+  targetDate?: string | null
 }
 
 export type Account = AccountInput & {
   id: string
   closed: boolean
   parentAccountId: string | null
+  targetCents: number | null
+  targetDate: string | null
   // The starting balance plus everything from the start date on: less what was spent or moved
   // out, plus what was moved in
   balanceCents: number
@@ -38,6 +43,7 @@ export const ACCOUNT_NOT_FOUND = 'Account not found'
 export const ONLY_BUCKETS_GO_IN_ACCOUNTS = 'Only a bucket can go in another account'
 export const BUCKETS_GO_IN_BANK_ACCOUNTS = 'A bucket can only go in a bank account'
 export const ACCOUNT_HAS_BUCKETS = 'This account has buckets in it. Move or delete them first.'
+export const ONLY_BUCKETS_HAVE_GOALS = 'Only a bucket can have a goal'
 
 type BucketFields = { id: string; type: AccountType; parentAccountId: string | null }
 
@@ -56,9 +62,12 @@ export function checkBuckets(account: BucketFields, others: BucketFields[]): voi
   }
 }
 
-// A change that turns a bucket into another type takes it out of its bank account
+// A change that turns a bucket into another type takes it out of its bank account and drops its
+// goal. Throws ValidationError for a goal on an account that isn't a bucket.
 export function settleParent(type: AccountType, changes: AccountChanges): AccountChanges {
-  return type !== 'FUND' && changes.parentAccountId === undefined ? { ...changes, parentAccountId: null } : changes
+  if (type === 'FUND') return changes
+  if ((changes.targetCents ?? null) !== null || (changes.targetDate ?? null) !== null) throw new ValidationError(ONLY_BUCKETS_HAVE_GOALS)
+  return { ...changes, parentAccountId: changes.parentAccountId ?? null, targetCents: null, targetDate: null }
 }
 
 // Used when a transaction doesn't say which account it's in and the user has no accounts yet
@@ -103,8 +112,28 @@ const isUniqueViolation = (error: unknown) => (error as { code?: string })?.code
 const toDay = (date: string) => new Date(`${date}T00:00:00Z`)
 const fromDay = (date: Date) => date.toISOString().slice(0, 10)
 
-const fields = { id: true, name: true, type: true, startingBalanceCents: true, startDate: true, closed: true, parentAccountId: true } as const
-type Row = { id: string; name: string; type: AccountType; startingBalanceCents: number; startDate: Date; closed: boolean; parentAccountId: string | null }
+const fields = {
+  id: true,
+  name: true,
+  type: true,
+  startingBalanceCents: true,
+  startDate: true,
+  closed: true,
+  parentAccountId: true,
+  targetCents: true,
+  targetDate: true,
+} as const
+type Row = {
+  id: string
+  name: string
+  type: AccountType
+  startingBalanceCents: number
+  startDate: Date
+  closed: boolean
+  parentAccountId: string | null
+  targetCents: number | null
+  targetDate: Date | null
+}
 
 // The account a transaction goes in when it doesn't name one: the user's first bank account, or a
 // new "Checking" account (starting at $0 on `date`) if they have none
@@ -130,7 +159,7 @@ export function createAccountStore(db: Database): AccountStore {
       db.transaction.aggregate({ where: { transferAccountId: row.id, date: since }, _sum: { amountCents: true } }),
     ])
     const balanceCents = row.startingBalanceCents - (out._sum.amountCents ?? 0) + (moved._sum.amountCents ?? 0)
-    return { ...row, startDate: fromDay(row.startDate), balanceCents }
+    return { ...row, startDate: fromDay(row.startDate), targetDate: row.targetDate ? fromDay(row.targetDate) : null, balanceCents }
   }
 
   const named = async <T>(write: () => Promise<T>) => {
@@ -151,8 +180,12 @@ export function createAccountStore(db: Database): AccountStore {
     create: async (userId, input) => {
       const others = await db.account.findMany({ where: { userId }, select: { id: true, type: true, parentAccountId: true } })
       checkBuckets({ id: '', type: input.type, parentAccountId: input.parentAccountId ?? null }, others)
+      settleParent(input.type, input)
       const row = await named(() =>
-        db.account.create({ data: { userId, ...input, startDate: toDay(input.startDate) }, select: fields }),
+        db.account.create({
+          data: { userId, ...input, startDate: toDay(input.startDate), targetDate: input.targetDate ? toDay(input.targetDate) : null },
+          select: fields,
+        }),
       )
       return withBalance(row)
     },
@@ -167,7 +200,11 @@ export function createAccountStore(db: Database): AccountStore {
       const row = await named(() =>
         db.account.update({
           where: { id },
-          data: { ...changes, startDate: changes.startDate ? toDay(changes.startDate) : undefined },
+          data: {
+            ...changes,
+            startDate: changes.startDate ? toDay(changes.startDate) : undefined,
+            targetDate: changes.targetDate === undefined ? undefined : changes.targetDate === null ? null : toDay(changes.targetDate),
+          },
           select: fields,
         }),
       )

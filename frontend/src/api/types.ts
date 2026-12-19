@@ -5,6 +5,16 @@ export type User = {
   email: string | null
 }
 
+// GET /api/sharing: who signs in to this budget (marking you), and invitations not used yet
+export type Sharing = {
+  members: { id: string; email: string | null; you: boolean }[]
+  invites: { id: string; email: string }[]
+}
+
+// GET /api/sharing/received: an invitation to join someone else's budget. `replacesYourBudget`:
+// nobody else uses yours, so joining deletes it.
+export type ReceivedInvite = { id: string; from: string | null; replacesYourBudget: boolean }
+
 // GET /api/income?month=: a month's income. `sources` are the ones paying that month, each
 // carried over from the month it was last set in (`setIn`); other income is for that month only.
 export type MonthIncome = {
@@ -78,6 +88,8 @@ export type Account = AccountInput & {
   id: string
   closed: boolean // no longer used: keeps its transactions but isn't offered for new ones
   parentAccountId: string | null // buckets only: the bank account it's in
+  targetCents: number | null // buckets only: a goal to save up to
+  targetDate: string | null // buckets only: when the goal is for, YYYY-MM-DD
   balanceCents: number // the starting balance plus everything from the start date on
 }
 
@@ -167,3 +179,50 @@ export type SpendingSummary = {
   months: MonthSpending[]
   categories: CategorySpending[] // largest first
 }
+
+// GET /api/plan and PUT /api/plan/paycheck: the paycheck calculator
+
+export type PaychecksPerYear = 12 | 24 | 26 | 52
+
+export type PaycheckScenario = {
+  name: string
+  salaryCents: number // per year
+  paychecksPerYear: PaychecksPerYear
+  traditional401kPercent: number
+  roth401kPercent: number
+  insuranceCents: number // each check, taken out before all taxes
+}
+
+export type FilingStatus = 'SINGLE' | 'JOINT' | 'HEAD'
+
+// Flat shares of each check, as percents (6.2 = 6.2%). Federal tax comes from the tax brackets
+// for the filing status.
+export type PaycheckRates = {
+  socialSecurityPercent: number
+  medicarePercent: number
+  filingStatus: FilingStatus
+  statePercent: number
+}
+
+export type PaycheckPlan = {
+  scenarios: PaycheckScenario[] // the first is the current salary
+  rates: PaycheckRates
+  housingCents: number | null // monthly rent or mortgage
+}
+
+export type NetWorthGoal = { amountCents: number; date: string | null }
+
+export type PlanSettings = { paycheck: PaycheckPlan | null; netWorthGoal: NetWorthGoal | null }
+
+// GET /api/plan/net-worth
+export type NetWorthMonth = {
+  month: string // YYYY-MM
+  assetsCents: number // accounts, plus things owned like a home
+  debtsCents: number // owed on cards and loans, as a positive amount
+  netWorthCents: number
+}
+
+// GET /api/plan/assets: things owned or owed outside of accounts, with values typed in now and then
+export type AssetKind = 'OWN' | 'OWE'
+// values oldest first; a closed one (sold, paid off) is listed apart but its values still count
+export type Asset = { id: string; name: string; kind: AssetKind; closed: boolean; values: { date: string; valueCents: number }[] }

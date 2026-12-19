@@ -1,0 +1,95 @@
+/* Assets and loans on the Net worth page */
+
+.assets-table {
+  margin-top: 16px;
+}
+
+.assets-table .asset-name {
+  font-weight: 500;
+}
+
+.assets-table .asset-history td {
+  padding-top: 4px;
+  padding-bottom: 4px;
+  color: var(--color-muted);
+  font-size: 14px;
+}
+
+.assets-total th,
+.assets-total td {
+  padding: 12px 8px;
+  border-top: 1px solid #d5dae6;
+  font-weight: 600;
+  text-align: left;
+}
+
+.assets-total td.amount {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Assets and loans each get a heading row: green for what's owned, red for what's owed */
+.assets-table .asset-group-heading th {
+  padding: 16px 8px 6px;
+  border-bottom: 2px solid currentColor;
+  font-size: 13px;
+  font-weight: 600;
+  text-align: left;
+  letter-spacing: 0.02em;
+}
+
+.asset-group-own .asset-group-heading th,
+.assets-table .asset-owned {
+  color: var(--color-good);
+}
+
+.asset-group-owe .asset-group-heading th,
+.assets-table .asset-owed {
+  color: var(--color-bad);
+}
+
+.assets-table .asset-subtotal th,
+.assets-table .asset-subtotal td {
+  border-top: 1px solid var(--color-border);
+  font-weight: 600;
+  text-align: left;
+}
+
+.assets-table .asset-subtotal td.amount {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.asset-edit-name {
+  display: flex;
+  gap: 6px;
+}
+
+/* Keep amounts (and their minus sign) and dates on one line */
+.assets-table td.amount,
+.assets-table td:nth-child(3) {
+  white-space: nowrap;
+}
+
+/* Phones: totals get one line across the row instead of one per cell */
+@media (max-width: 640px) {
+  .assets-table .asset-subtotal > :is(th, td),
+  .assets-total > :is(th, td) {
+    border-top: 0;
+  }
+
+  .assets-table .asset-subtotal,
+  .assets-total {
+    border-top: 1px solid var(--color-border);
+  }
+
+  .assets-table .asset-group-heading {
+    padding-bottom: 0;
+    border-bottom: 0;
+  }
+
+  .assets-table .asset-group-heading th {
+    flex: 1 1 100%;
+    padding: 6px 0;
+  }
+}

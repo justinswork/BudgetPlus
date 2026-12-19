@@ -1,4 +1,4 @@
-import { useState, type KeyboardEvent } from 'react'
+import { useState, type KeyboardEvent, type ReactNode } from 'react'
 import type { Account, Category, IncomeSourceName, Transaction, TransactionInput } from '../api/types'
 import { centsToInput } from '../money'
 import { amountForScreen, categoryChoiceOf, readTransactionFields } from '../transactionInput'
@@ -12,12 +12,14 @@ type Props = {
   // Whether the table has an Account column
   showAccount: boolean
   onSave: (input: TransactionInput) => Promise<void>
+  // A cell to show between the amount and the buttons, when the table has another column there
+  extraCell?: ReactNode
   onCancel: () => void
 }
 
 // A table row whose cells become inputs, for editing a transaction in place.
 // Enter saves and Escape cancels.
-export function EditTransactionRow({ transaction, categories, accounts, incomeSources, showAccount, onSave, onCancel }: Props) {
+export function EditTransactionRow({ transaction, categories, accounts, incomeSources, showAccount, onSave, onCancel, extraCell }: Props) {
   const [date, setDate] = useState(transaction.date)
   const [description, setDescription] = useState(transaction.description)
   const [accountId, setAccountId] = useState(transaction.accountId)
@@ -114,6 +116,7 @@ export function EditTransactionRow({ transaction, categories, accounts, incomeSo
             onChange={(e) => setAmount(e.target.value)}
           />
         </td>
+        {extraCell}
         <td className="row-actions">
           <button type="button" className="link-button" disabled={saving} onClick={save}>
             Save
@@ -125,7 +128,7 @@ export function EditTransactionRow({ transaction, categories, accounts, incomeSo
       </tr>
       {error && (
         <tr>
-          <td colSpan={showAccount ? 6 : 5} className="error" role="alert">
+          <td colSpan={(showAccount ? 6 : 5) + (extraCell ? 1 : 0)} className="error" role="alert">
             {error}
           </td>
         </tr>

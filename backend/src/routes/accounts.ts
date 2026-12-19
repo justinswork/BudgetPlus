@@ -2,7 +2,7 @@ import { Router } from 'express'
 import { ACCOUNT_NOT_FOUND, ACCOUNT_TYPES, type AccountChanges, type AccountStore } from '../accounts.ts'
 import { currentUser } from '../auth.ts'
 import { NotFoundError, ValidationError } from '../errors.ts'
-import { isUuid, nullable, requireBalanceCents, requireDate, requireIdParam, requireObject, requireOneOf, requireText } from '../validation.ts'
+import { isUuid, nullable, requireBalanceCents, requireCents, requireDate, requireIdParam, requireObject, requireOneOf, requireText } from '../validation.ts'
 
 function requireBoolean(value: unknown, field: string): boolean {
   if (typeof value !== 'boolean') throw new ValidationError(`${field} must be true or false`)
@@ -10,6 +10,13 @@ function requireBoolean(value: unknown, field: string): boolean {
 }
 
 const MAX_NAME_LENGTH = 100
+
+// A bucket's goal: a whole number of cents above zero
+function requireGoal(value: unknown): number {
+  const cents = requireCents(value, 'Goal')
+  if (cents < 0) throw new ValidationError('Goal must be more than zero')
+  return cents
+}
 
 // The bank account a bucket goes in: an account id, or null for none
 function requireParent(value: unknown): string | null {
@@ -43,8 +50,9 @@ export function createAccountsRouter(store: AccountStore) {
     res.status(201).json(account)
   })
 
-  // PATCH /api/accounts/:id { any of the above, closed? }: change an account, close or reopen it, or
-  // move a bucket into a bank account (parentAccountId) or out of it (null)
+  // PATCH /api/accounts/:id { any of the above, closed? }: change an account, close or reopen it,
+  // move a bucket into a bank account (parentAccountId) or out of it (null), or set or clear a
+  // bucket's goal (targetCents, targetDate)
   router.patch('/:id', async (req, res) => {
     const id = requireIdParam(req.params.id)
     const body = requireObject(req.body)
@@ -57,8 +65,10 @@ export function createAccountsRouter(store: AccountStore) {
     if (body.startDate !== undefined) changes.startDate = requireDate(body.startDate, 'Start date')
     if (body.closed !== undefined) changes.closed = requireBoolean(body.closed, 'Closed')
     if (body.parentAccountId !== undefined) changes.parentAccountId = requireParent(body.parentAccountId)
+    if (body.targetCents !== undefined) changes.targetCents = nullable(body.targetCents, (v) => requireGoal(v))
+    if (body.targetDate !== undefined) changes.targetDate = nullable(body.targetDate, (v) => requireDate(v, 'Goal date'))
     if (Object.keys(changes).length === 0) {
-      throw new ValidationError('Nothing to change: send a name, type, starting balance, start date, closed, or parent account')
+      throw new ValidationError('Nothing to change: send a name, type, starting balance, start date, closed, parent account, or goal')
     }
     const account = await store.update(currentUser(res).id, id, changes)
     if (!account) throw new NotFoundError(ACCOUNT_NOT_FOUND)

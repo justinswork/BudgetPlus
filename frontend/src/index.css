@@ -32,8 +32,6 @@
 
 body {
   margin: 0;
-  /* The month band's navy reaches past the page sides; don't let it add a sideways scroll */
-  overflow-x: clip;
 }
 
 a {
@@ -126,10 +124,11 @@ h1 {
 
 /* Page content */
 
+/* Content is at most 1152px wide (1200 with its padding), centered. The page itself spans the window
+   and clips sideways, so the navy band's edge-to-edge background can't widen the page. */
 .page {
-  max-width: 1200px;
-  margin: 0 auto;
-  padding: 28px 24px 48px;
+  padding: 28px max(24px, calc((100% - 1152px) / 2)) 48px;
+  overflow-x: clip;
 }
 
 .page-intro {
@@ -655,7 +654,8 @@ h2 {
   outline-offset: 2px;
 }
 
-.table-navy td {
+.table-navy td,
+.table-navy tbody th {
   border-bottom: 0;
 }
 
@@ -730,6 +730,37 @@ h2 {
   }
 }
 
+/* A segmented switch between a few choices, like the time range on Trends and Net worth */
+.range-toggle {
+  display: inline-flex;
+  gap: 2px;
+  padding: 3px;
+  background: #e6e9f1;
+  border-radius: 10px;
+}
+
+/* Options sit on a soft gray track; the chosen one is a navy pill like the main buttons */
+.range-toggle .button {
+  min-height: 36px;
+  padding: 0 14px;
+  font-size: 15px;
+  color: var(--color-muted);
+  background: transparent;
+  border: 0;
+  border-radius: 8px;
+}
+
+.range-toggle .button:hover {
+  color: var(--color-text);
+}
+
+.range-toggle .button[aria-pressed='true'] {
+  font-weight: 500;
+  color: #ffffff;
+  background: var(--band);
+  box-shadow: 0 2px 6px rgb(11 16 32 / 0.2);
+}
+
 /* Phones -------------------------------------------------------------------------------------- */
 
 /* The page tabs sit in their own group, so on phones they can take a row of their own */
@@ -737,6 +768,10 @@ h2 {
   display: flex;
   flex-wrap: wrap;
   gap: 8px 24px;
+}
+
+.range-toggle .button {
+  white-space: nowrap;
 }
 
 /* A "?" tip never runs off a narrow screen */
@@ -809,6 +844,19 @@ h2 {
   .form-row .field input,
   .form-row .field select {
     width: 100%;
+  }
+
+  /* Time ranges stretch across the screen */
+  .range-toggle {
+    display: flex;
+    width: 100%;
+    box-sizing: border-box;
+  }
+
+  .range-toggle .button {
+    flex: 1;
+    padding: 0 6px;
+    font-size: 14px;
   }
 
   /* Tables that turn into stacked rows: the name and its main amount on top, the rest in a smaller
@@ -992,6 +1040,15 @@ h2 {
     flex: 1 1 0;
     min-width: 0;
     font-size: 16px;
+  }
+
+  /* Goals: a goal and its progress bar get a line of their own; "No goal" shares one with the button */
+  .table-stack .goal-cell:has(.progress) {
+    flex-basis: 100%;
+  }
+
+  .table-stack .goal-none {
+    display: none;
   }
 
   /* A file picker never runs past the edge */

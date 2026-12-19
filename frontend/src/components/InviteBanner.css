@@ -1,0 +1,28 @@
+/* An invitation to share someone else's budget, above the page */
+
+.invite-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 24px;
+  margin-bottom: 24px;
+  padding: 16px;
+  border-radius: 10px;
+  background: #fdf3e7;
+}
+
+.invite-banner p {
+  margin: 0;
+  flex: 1 1 320px;
+}
+
+.invite-banner-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.invite-banner .error {
+  flex: 1 0 100%;
+}

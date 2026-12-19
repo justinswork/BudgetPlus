@@ -39,6 +39,8 @@ import {
   type TransactionStore,
 } from '../transactions.ts'
 import { SOURCE_NAME_TAKEN, type IncomeData, type IncomeStore } from '../income.ts'
+import { inviteProblem, LAST_MEMBER, type SharingStore } from '../sharing.ts'
+import { LAST_ASSET_VALUE, type Asset, type NetWorthGoal, type PaycheckPlan, type PlanStore } from '../plan.ts'
 
 // Test stand-ins for the database and Firebase, so tests run without either.
 
@@ -47,14 +49,18 @@ export const OTHER_USER_TOKEN = 'other-user-token'
 
 export const testUser: AuthenticatedUser = {
   id: '00000000-0000-0000-0000-000000000001',
+  loginId: '00000000-0000-0000-0000-0000000000a1',
   firebaseUid: 'firebase-uid-1',
   email: 'test@example.com',
+  emailVerified: true,
 }
 
 export const otherUser: AuthenticatedUser = {
   id: '00000000-0000-0000-0000-000000000002',
+  loginId: '00000000-0000-0000-0000-0000000000a2',
   firebaseUid: 'firebase-uid-2',
   email: 'other@example.com',
+  emailVerified: true,
 }
 
 const usersByToken: Record<string, AuthenticatedUser> = {
@@ -199,6 +205,8 @@ export function createFakeAccountStore(
     ...account,
     closed: account.closed ?? false,
     parentAccountId: account.parentAccountId ?? null,
+    targetCents: account.targetCents ?? null,
+    targetDate: account.targetDate ?? null,
     balanceCents: balanceOf(account, transactions),
   })
   const othersOf = (userId: string, id?: string) =>
@@ -212,6 +220,7 @@ export function createFakeAccountStore(
     create: async (userId, input) => {
       if (nameTaken(userId, input.name)) throw new ConflictError(ACCOUNT_NAME_TAKEN)
       checkBuckets({ id: '', type: input.type, parentAccountId: input.parentAccountId ?? null }, othersOf(userId))
+      settleParent(input.type, input)
       const row = { id: randomUUID(), userId, ...input }
       accounts.push(row)
       return toAccount(row)
@@ -342,19 +351,144 @@ export function createFakeTransactionStore(
   }
 }
 
+// Behaves like the real plan store, but keeps everything in memory. `accounts` and `transactions`
+// are what the net worth chart reads (share them with the fake account and transaction stores).
+export function createFakePlanStore(
+  accounts: StoredAccount[] = [],
+  transactions: { date: string; amountCents: number; accountId: string; transferAccountId: string | null; userId: string }[] = [],
+): PlanStore & { paychecks: Map<string, PaycheckPlan>; assets: (Asset & { userId: string })[] } {
+  const paychecks = new Map<string, PaycheckPlan>()
+  const goals = new Map<string, NetWorthGoal | null>()
+  const assets: (Asset & { userId: string })[] = []
+  const strip = ({ userId: _userId, ...asset }: Asset & { userId: string }): Asset => ({ ...asset, values: [...asset.values] })
+  const find = (userId: string, id: string) => assets.find((a) => a.id === id && a.userId === userId)
+  return {
+    paychecks,
+    assets,
+    getNetWorthGoal: async (userId) => goals.get(userId) ?? null,
+    saveNetWorthGoal: async (userId, goal) => {
+      goals.set(userId, goal)
+      return goal
+    },
+    getPaycheck: async (userId) => paychecks.get(userId) ?? null,
+    savePaycheck: async (userId, plan) => {
+      paychecks.set(userId, plan)
+      return plan
+    },
+    loadWorth: async (userId) => ({
+      accounts: accounts.filter((a) => a.userId === userId),
+      transactions: transactions.filter((t) => t.userId === userId),
+      assets: assets.filter((a) => a.userId === userId),
+    }),
+    listAssets: async (userId) => assets.filter((a) => a.userId === userId).sort((a, b) => Number(a.closed) - Number(b.closed)).map(strip),
+    createAsset: async (userId, { name, kind, value }) => {
+      const asset = { id: randomUUID(), userId, name, kind, closed: false, values: [value] }
+      assets.push(asset)
+      return strip(asset)
+    },
+    updateAsset: async (userId, id, changes) => {
+      const asset = find(userId, id)
+      if (!asset) return null
+      Object.assign(asset, changes)
+      return strip(asset)
+    },
+    deleteAsset: async (userId, id) => {
+      const index = assets.findIndex((a) => a.id === id && a.userId === userId)
+      if (index < 0) return false
+      assets.splice(index, 1)
+      return true
+    },
+    setAssetValue: async (userId, id, value) => {
+      const asset = find(userId, id)
+      if (!asset) return null
+      asset.values = [...asset.values.filter((v) => v.date !== value.date), value].sort((a, b) => a.date.localeCompare(b.date))
+      return strip(asset)
+    },
+    deleteAssetValue: async (userId, id, date) => {
+      const asset = find(userId, id)
+      if (!asset) return null
+      if (!asset.values.some((v) => v.date === date)) return strip(asset)
+      if (asset.values.length === 1) throw new ValidationError(LAST_ASSET_VALUE)
+      asset.values = asset.values.filter((v) => v.date !== date)
+      return strip(asset)
+    },
+  }
+}
+
+export type StoredLogin = { id: string; userId: string; email: string | null }
+export type StoredInvite = { id: string; userId: string; email: string; invitedBy: string | null }
+
+// Starts with testUser and otherUser each signing in to their own budget
+export function createFakeSharingStore(
+  invites: StoredInvite[] = [],
+): SharingStore & { logins: StoredLogin[]; invites: StoredInvite[] } {
+  const logins: StoredLogin[] = [testUser, otherUser].map((u) => ({ id: u.loginId, userId: u.id, email: u.email }))
+  const receivedFor = (user: AuthenticatedUser) =>
+    user.emailVerified ? invites.find((i) => i.email === user.email && i.userId !== user.id) : undefined
+  const remove = <T>(rows: T[], row: T) => rows.splice(rows.indexOf(row), 1)
+  return {
+    logins,
+    invites,
+    load: async (user) => ({
+      members: logins.filter((l) => l.userId === user.id).map((l) => ({ id: l.id, email: l.email, you: l.id === user.loginId })),
+      invites: invites.filter((i) => i.userId === user.id).map(({ id, email }) => ({ id, email })),
+    }),
+    invite: async (user, email) => {
+      const memberEmails = logins.filter((l) => l.userId === user.id).map((l) => l.email)
+      const problem = inviteProblem(email, memberEmails, invites.find((i) => i.email === email) ?? null, user.id)
+      if (problem) throw new ConflictError(problem)
+      const invite = { id: randomUUID(), userId: user.id, email, invitedBy: user.email }
+      invites.push(invite)
+      return { id: invite.id, email }
+    },
+    cancelInvite: async (userId, inviteId) => {
+      const invite = invites.find((i) => i.id === inviteId && i.userId === userId)
+      if (invite) remove(invites, invite)
+      return Boolean(invite)
+    },
+    removeMember: async (userId, loginId) => {
+      const login = logins.find((l) => l.id === loginId && l.userId === userId)
+      if (!login) return false
+      if (logins.filter((l) => l.userId === userId).length === 1) throw new ConflictError(LAST_MEMBER)
+      remove(logins, login)
+      return true
+    },
+    received: async (user) => {
+      const invite = receivedFor(user)
+      if (!invite) return null
+      return { id: invite.id, from: invite.invitedBy, replacesYourBudget: logins.filter((l) => l.userId === user.id).length === 1 }
+    },
+    accept: async (user) => {
+      const invite = receivedFor(user)
+      if (!invite) return false
+      remove(invites, invite)
+      const login = logins.find((l) => l.id === user.loginId)
+      if (login) login.userId = invite.userId
+      return true
+    },
+    decline: async (user) => {
+      const invite = receivedFor(user)
+      if (invite) remove(invites, invite)
+      return Boolean(invite)
+    },
+  }
+}
+
 export function fakeDependencies(overrides: Partial<AppDependencies> = {}): AppDependencies {
   return {
     checkDatabase: async () => true,
     verifyToken: async (token) => {
       const user = usersByToken[token]
       if (!user) throw new Error('invalid token')
-      return { uid: user.firebaseUid, email: user.email ?? undefined }
+      return { uid: user.firebaseUid, email: user.email ?? undefined, emailVerified: user.emailVerified }
     },
     findOrCreateUser: async ({ uid }) => (uid === otherUser.firebaseUid ? otherUser : testUser),
     categories: createFakeCategoryStore(),
     transactions: createFakeTransactionStore(),
     income: createFakeIncomeStore(),
     accounts: createFakeAccountStore(),
+    plan: createFakePlanStore(),
+    sharing: createFakeSharingStore(),
     summary: { load: async () => ({ categories: [], transactions: [], fundPayments: new Map() }) },
     backup: {
       export: async () => {

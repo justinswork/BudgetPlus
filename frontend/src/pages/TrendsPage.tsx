@@ -5,7 +5,6 @@ import { useAuth } from '../auth/useAuth'
 import { CategoryTrends } from '../components/CategoryTrends'
 import { MonthlySpendingChart } from '../components/MonthlySpendingChart'
 import { monthOf, today } from '../dates'
-import './TrendsPage.css'
 
 type Range = number | 'all'
 const RANGES: Range[] = [3, 6, 12, 'all']

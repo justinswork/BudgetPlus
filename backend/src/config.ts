@@ -5,6 +5,9 @@ export type Config = {
   corsOrigin: string
   databaseUrl: string
   firebaseProjectId: string
+  // Folder holding the built frontend (frontend/dist). When set, the API also serves the
+  // app itself, so one address hosts both. Left unset in development, where Vite serves it.
+  frontendDir?: string
 }
 
 function required(env: NodeJS.ProcessEnv, name: string): string {
@@ -21,5 +24,6 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     corsOrigin: env.CORS_ORIGIN ?? 'http://localhost:5173',
     databaseUrl: required(env, 'DATABASE_URL'),
     firebaseProjectId: required(env, 'FIREBASE_PROJECT_ID'),
+    frontendDir: env.FRONTEND_DIR || undefined,
   }
 }
