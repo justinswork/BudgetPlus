@@ -3,6 +3,7 @@ import { createApp } from './app.ts'
 import { createFirebaseTokenVerifier } from './auth.ts'
 import { createBackupStore } from './backup.ts'
 import { createCategoryStore } from './categories.ts'
+import { createCompletedMonthStore } from './completedMonths.ts'
 import { createIncomeStore } from './income.ts'
 import { loadConfig } from './config.ts'
 import { createDatabase } from './db.ts'
@@ -34,6 +35,7 @@ const app = createApp(config, {
   backup: createBackupStore(db),
   plan: createPlanStore(db),
   sharing: createSharingStore(db),
+  completedMonths: createCompletedMonthStore(db),
 })
 
 app.listen(config.port, () => {

@@ -1,7 +1,8 @@
 # Puts the code in this folder live: builds the app, applies any new database migrations to
 # the live database, then restarts the live server so it picks up the new build.
 #
-# Run from the repo folder (no administrator rights needed):
+# Run from the repo folder, in a PowerShell window opened with "Run as administrator" (Windows
+# may refuse to restart the server from a normal window; the script stops and says so if it does):
 #   powershell -ExecutionPolicy Bypass -File deploy\windows\update.ps1
 #
 # It deploys exactly what is in this folder, including uncommitted changes, so check out the
@@ -27,6 +28,11 @@ Stop-ScheduledTask -TaskName $taskName -ErrorAction SilentlyContinue
 Get-NetTCPConnection -State Listen -LocalPort $port -ErrorAction SilentlyContinue |
   ForEach-Object { Stop-Process -Id $_.OwningProcess -Force -ErrorAction SilentlyContinue }
 Start-Sleep -Seconds 1
+# Windows may refuse to stop the server from a normal PowerShell window. Then the old version would
+# keep answering the health check below, so stop here rather than report a restart that didn't happen.
+if (Get-NetTCPConnection -State Listen -LocalPort $port -ErrorAction SilentlyContinue) {
+  throw "The old server is still running on port $port and could not be stopped. The new build and migrations are in place: run this script again from a PowerShell window opened with 'Run as administrator'."
+}
 Start-ScheduledTask -TaskName $taskName
 
 # Wait for the health check to answer.

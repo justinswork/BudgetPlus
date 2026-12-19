@@ -129,3 +129,61 @@
     left: 0;
   }
 }
+
+/* A month marked complete: a green check after its name, and on it in the calendar */
+.month-picker-complete {
+  display: inline-flex;
+  color: #3fd07a; /* bright enough to read on the navy band */
+}
+
+.month-picker-complete svg {
+  width: 22px;
+  height: 22px;
+}
+
+.month-calendar-month {
+  position: relative;
+}
+
+.month-calendar-check {
+  position: absolute;
+  top: -5px;
+  right: -5px;
+  width: 16px;
+  height: 16px;
+  color: var(--color-good);
+}
+
+.month-calendar-month.chosen .month-calendar-check {
+  color: #3fd07a;
+}
+
+/* The button that marks the month complete, or shows that it is */
+.month-complete-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+
+.month-complete-toggle[aria-pressed='true'] svg {
+  color: #3fd07a;
+}
+
+@media (max-width: 640px) {
+  /* Only the check on phones, so ‹ November 2026 › stays on one line */
+  .month-complete-toggle {
+    width: 40px;
+    padding: 0;
+    justify-content: center;
+  }
+
+  .month-complete-toggle-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+  }
+}

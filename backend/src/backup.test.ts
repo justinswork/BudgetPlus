@@ -54,7 +54,7 @@ describe('parseBackup', () => {
     const { income: _income, ...version1 } = valid
     const backup = parseBackup({ ...version1, version: 1, monthlyIncomeCents: 400000 })
 
-    expect(backup.version).toBe(6)
+    expect(backup.version).toBe(7)
     // The car insurance category was added in March 2026, before any transaction
     expect(backup.income).toEqual({ sources: [{ name: 'Income', amounts: [{ month: '2026-03', amountCents: 400000 }] }], other: [] })
   })
@@ -131,6 +131,16 @@ describe('parseBackup', () => {
     expect(backup.plan).toEqual(plan)
   })
 
+  it('reads version 7 complete months, oldest first', () => {
+    const backup = parseBackup({ ...valid, version: 7, categories: [], accounts: [], transactions: [], completedMonths: ['2026-11', '2019-01'] })
+
+    expect(backup.completedMonths).toEqual(['2019-01', '2026-11'])
+  })
+
+  it('reads an older backup with no complete months', () => {
+    expect(parseBackup({ ...valid, version: 6, categories: [], accounts: [], transactions: [] }).completedMonths).toEqual([])
+  })
+
   it('reads an older backup with no Plan settings', () => {
     expect(parseBackup({ ...valid, version: 4, categories: [], accounts: [], transactions: [] }).plan).toEqual({ paycheck: null, netWorthGoal: null, assets: [] })
   })
@@ -157,7 +167,10 @@ describe('parseBackup', () => {
 
   it.each([
     ['not a backup', { hello: 'world' }, "This isn't a Budget+ backup file"],
-    ['a newer version', withChanges({ version: 7 }), 'This backup is version 7; only versions 1 to 6 can be restored'],
+    ['a newer version', withChanges({ version: 8 }), 'This backup is version 8; only versions 1 to 7 can be restored'],
+    ['complete months that are not a list', withChanges({ version: 7, categories: [], transactions: [], accounts: [], completedMonths: '2026-11' }), 'The backup has no list of complete months'],
+    ['a complete month that is not a month', withChanges({ version: 7, categories: [], transactions: [], accounts: [], completedMonths: ['2026-13'] }), 'Complete month 1 must be a month like 2026-10'],
+    ['a month marked complete twice', withChanges({ version: 7, categories: [], transactions: [], accounts: [], completedMonths: ['2026-11', '2026-11'] }), 'A month is marked complete twice'],
     ['a goal on a bank account', withChanges({ version: 6, categories: [], transactions: [], accounts: [{ name: 'Checking', type: 'BANK', startingBalanceCents: 0, startDate: '2026-01-01', targetCents: 500 }] }), 'Account 1: Only a bucket can have a goal'],
     ['an asset with no values', withChanges({ version: 6, categories: [], transactions: [], accounts: [], plan: { assets: [{ name: 'Home', kind: 'OWN', values: [] }] } }), 'Plan: Asset "Home": needs at least one value'],
     ['an asset with two values on a date', withChanges({ version: 6, categories: [], transactions: [], accounts: [], plan: { assets: [{ name: 'Car', kind: 'OWN', values: [{ date: '2026-01-01', valueCents: 1 }, { date: '2026-01-01', valueCents: 2 }] }] } }), 'Plan: Asset "Car": has two values on the same date'],

@@ -5,6 +5,7 @@ import type { AccountStore } from './accounts.ts'
 import { requireAuth, type FindOrCreateUser, type VerifyToken } from './auth.ts'
 import type { BackupStore } from './backup.ts'
 import type { CategoryStore } from './categories.ts'
+import type { CompletedMonthStore } from './completedMonths.ts'
 import type { Config } from './config.ts'
 import type { IncomeStore } from './income.ts'
 import type { PlanStore } from './plan.ts'
@@ -16,6 +17,7 @@ import { createCategoriesRouter } from './routes/categories.ts'
 import { createHealthRouter, type DatabaseCheck } from './routes/health.ts'
 import { createIncomeRouter } from './routes/income.ts'
 import { createMeRouter } from './routes/me.ts'
+import { createMonthsRouter } from './routes/months.ts'
 import { createPlanRouter } from './routes/plan.ts'
 import { createSharingRouter } from './routes/sharing.ts'
 import { createSpendingRouter } from './routes/spending.ts'
@@ -36,6 +38,7 @@ export type AppDependencies = {
   backup: BackupStore
   plan: PlanStore
   sharing: SharingStore
+  completedMonths: CompletedMonthStore
 }
 
 // Builds the Express app without starting a server, so tests can call it directly
@@ -63,6 +66,7 @@ export function createApp(config: Pick<Config, 'corsOrigin' | 'frontendDir'>, de
   app.use('/api/backup', signedIn, createBackupRouter(deps.backup))
   app.use('/api/plan', signedIn, createPlanRouter(deps.plan))
   app.use('/api/sharing', signedIn, createSharingRouter(deps.sharing))
+  app.use('/api/months', signedIn, createMonthsRouter(deps.completedMonths))
 
   app.use('/api', (_req, res) => {
     res.status(404).json({ error: 'Not found' })

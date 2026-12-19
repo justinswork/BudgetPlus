@@ -34,17 +34,18 @@ import {
 // backup can be restored into any user. Restoring replaces everything the user had.
 
 export const BACKUP_FORMAT = 'budget-plus-backup'
-// Version 6 added bucket goals and the Plan tab (paycheck calculator, net worth goal, assets);
+// Version 7 added the months marked complete; version 6, bucket goals and the Plan tab (paycheck calculator, net worth goal, assets);
 // version 5, the bank account each bucket is in; version 4, accounts; version 3, each
 // category's budget history; version 2, income by month. Older files can still be restored: their
 // transactions go in a "Checking" account, and their one budget per category starts in the month
 // the category was added.
-export const BACKUP_VERSION = 6
+export const BACKUP_VERSION = 7
 const MAX_ACCOUNTS = 200
 const MAX_ASSETS = 100
 const MAX_ASSET_VALUES = 2000
 const MAX_INCOME_ROWS = 2000
 const MAX_CATEGORIES = 500
+const MAX_COMPLETED_MONTHS = 2000
 const MAX_TRANSACTIONS = 20000
 
 export type BackupCategory = Pick<Category, 'name' | 'kind' | 'frequencyMonths' | 'nextDueDate'> & {
@@ -90,6 +91,8 @@ export type Backup = {
   categories: BackupCategory[]
   transactions: BackupTransaction[]
   plan: BackupPlan
+  // Months marked complete, oldest first (YYYY-MM)
+  completedMonths: string[]
 }
 
 // Checks a backup file from the user against every rule the app enforces, so restoring it can't
@@ -97,7 +100,7 @@ export type Backup = {
 export function parseBackup(raw: unknown): Backup {
   const body = requireObject(raw)
   if (body.format !== BACKUP_FORMAT) throw new ValidationError("This isn't a Budget+ backup file")
-  if (![1, 2, 3, 4, 5, BACKUP_VERSION].includes(body.version as number)) {
+  if (![1, 2, 3, 4, 5, 6, BACKUP_VERSION].includes(body.version as number)) {
     throw new ValidationError(`This backup is version ${String(body.version)}; only versions 1 to ${BACKUP_VERSION} can be restored`)
   }
 
@@ -240,10 +243,20 @@ export function parseBackup(raw: unknown): Backup {
     exportedAt: String(body.exportedAt ?? ''),
     income: allIncome,
     plan: (body.version as number) >= 6 ? parsePlan(body.plan) : { paycheck: null, netWorthGoal: null, assets: [] },
+    completedMonths: (body.version as number) >= 7 ? parseCompletedMonths(body.completedMonths) : [],
     accounts,
     categories,
     transactions,
   }
+}
+
+// The months marked complete in a version 7 backup: real months, each once, oldest first
+function parseCompletedMonths(raw: unknown): string[] {
+  if (!Array.isArray(raw)) throw new ValidationError('The backup has no list of complete months')
+  if (raw.length > MAX_COMPLETED_MONTHS) throw new ValidationError(`A backup can have at most ${MAX_COMPLETED_MONTHS} complete months`)
+  const months = raw.map((m, i) => requireMonth(m, `Complete month ${i + 1}`))
+  if (new Set(months).size !== months.length) throw new ValidationError('A month is marked complete twice')
+  return months.sort()
 }
 
 // A bucket's goal in a version 6 backup: only buckets can have one, and it's more than zero
@@ -417,6 +430,7 @@ export function createBackupStore(db: Database): BackupStore {
         },
       })
       const settings = await db.planSettings.findUnique({ where: { userId } })
+      const completed = await db.completedMonth.findMany({ where: { userId }, orderBy: { month: 'asc' }, select: { month: true } })
       const assets = await db.asset.findMany({
         where: { userId },
         orderBy: [{ kind: 'asc' }, { createdAt: 'asc' }],
@@ -482,6 +496,7 @@ export function createBackupStore(db: Database): BackupStore {
           incomeSource: t.incomeSource?.name ?? null,
           otherIncome: t.isOtherIncome,
         })),
+        completedMonths: completed.map((c) => c.month),
       }
     },
 
@@ -495,6 +510,8 @@ export function createBackupStore(db: Database): BackupStore {
         await tx.otherIncome.deleteMany({ where: { userId } })
         await tx.planSettings.deleteMany({ where: { userId } })
         await tx.asset.deleteMany({ where: { userId } })
+        await tx.completedMonth.deleteMany({ where: { userId } })
+        await tx.completedMonth.createMany({ data: backup.completedMonths.map((month) => ({ userId, month })) })
         for (const asset of backup.plan.assets) {
           await tx.asset.create({
             data: { userId, name: asset.name, kind: asset.kind, closed: asset.closed, values: { create: asset.values.map((v) => ({ date: toDay(v.date), valueCents: v.valueCents })) } },

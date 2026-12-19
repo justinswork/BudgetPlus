@@ -120,7 +120,8 @@ How it fits together:
 
 ### Putting changes live
 
-`npm run dev` never touches the live copy. When the code in this folder is ready, run:
+`npm run dev` never touches the live copy. When the code in this folder is ready, run this in a
+PowerShell window opened with **Run as administrator**, in the repo folder:
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File deploy\windows\update.ps1
@@ -128,7 +129,9 @@ powershell -ExecutionPolicy Bypass -File deploy\windows\update.ps1
 
 This runs `npm install` and `npm run release`, restarts the scheduled task, and waits for
 the health check to answer. It deploys this folder exactly as it is, uncommitted changes
-included. If the build or a migration fails, the old version keeps running.
+included. If the build or a migration fails, the old version keeps running. If Windows won't let
+it stop the running server (in a window that isn't an administrator one), it stops and says so
+rather than leaving the old version answering.
 
 ### Backups
 

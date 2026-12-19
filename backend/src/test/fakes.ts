@@ -27,6 +27,7 @@ import {
   type CategoryRecord,
   type CategoryStore,
 } from '../categories.ts'
+import type { CompletedMonthStore } from '../completedMonths.ts'
 import { ConflictError, ValidationError } from '../errors.ts'
 import {
   CATEGORY_NOT_FOUND,
@@ -474,6 +475,22 @@ export function createFakeSharingStore(
   }
 }
 
+// Complete months per user, kept in memory
+export function createFakeCompletedMonthStore(): CompletedMonthStore & { months: Map<string, Set<string>> } {
+  const months = new Map<string, Set<string>>()
+  const of = (userId: string) => months.get(userId) ?? months.set(userId, new Set()).get(userId)!
+  return {
+    months,
+    list: async (userId) => [...of(userId)].sort(),
+    mark: async (userId, month) => {
+      of(userId).add(month)
+    },
+    unmark: async (userId, month) => {
+      of(userId).delete(month)
+    },
+  }
+}
+
 export function fakeDependencies(overrides: Partial<AppDependencies> = {}): AppDependencies {
   return {
     checkDatabase: async () => true,
@@ -489,6 +506,7 @@ export function fakeDependencies(overrides: Partial<AppDependencies> = {}): AppD
     accounts: createFakeAccountStore(),
     plan: createFakePlanStore(),
     sharing: createFakeSharingStore(),
+    completedMonths: createFakeCompletedMonthStore(),
     summary: { load: async () => ({ categories: [], transactions: [], fundPayments: new Map() }) },
     backup: {
       export: async () => {
