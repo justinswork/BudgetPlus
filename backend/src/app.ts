@@ -1,3 +1,4 @@
+import path from 'node:path'
 import cors from 'cors'
 import express, { type ErrorRequestHandler } from 'express'
 import type { AccountStore } from './accounts.ts'
@@ -39,8 +40,9 @@ export type AppDependencies = {
 
 // Builds the Express app without starting a server, so tests can call it directly
 // and swap in fake dependencies instead of a real database or Firebase.
-export function createApp(config: Pick<Config, 'corsOrigin'>, deps: AppDependencies) {
+export function createApp(config: Pick<Config, 'corsOrigin' | 'frontendDir'>, deps: AppDependencies) {
   const app = express()
+  app.disable('x-powered-by')
 
   app.use(cors({ origin: config.corsOrigin }))
   // Big enough for a bank CSV import of a few thousand transactions
@@ -66,6 +68,10 @@ export function createApp(config: Pick<Config, 'corsOrigin'>, deps: AppDependenc
     res.status(404).json({ error: 'Not found' })
   })
 
+  if (config.frontendDir) {
+    serveFrontend(app, path.resolve(config.frontendDir))
+  }
+
   const errorHandler: ErrorRequestHandler = (err, _req, res, _next) => {
     if (err instanceof ValidationError) {
       res.status(400).json({ error: err.message })
@@ -84,4 +90,22 @@ export function createApp(config: Pick<Config, 'corsOrigin'>, deps: AppDependenc
   app.use(errorHandler)
 
   return app
+}
+
+// Serves the built React app. Vite puts a content hash in every file name under assets/, so
+// those can be cached for good; index.html is checked on every visit so a new build shows up.
+// Any other path gets index.html, because the browser-side router owns paths like /plan.
+function serveFrontend(app: express.Express, dir: string) {
+  app.use(
+    '/assets',
+    express.static(path.join(dir, 'assets'), { immutable: true, maxAge: '1y' }),
+    (_req: express.Request, res: express.Response) => {
+      res.status(404).end()
+    },
+  )
+  app.use(express.static(dir, { index: false }))
+  app.get('/{*path}', (_req, res) => {
+    res.set('Cache-Control', 'no-cache')
+    res.sendFile(path.join(dir, 'index.html'))
+  })
 }
