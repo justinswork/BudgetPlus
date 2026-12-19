@@ -6,19 +6,27 @@ import { getAuth } from 'firebase-admin/auth'
 export type FirebaseIdentity = {
   uid: string
   email?: string
+  // Google confirmed the person owns the email. Only a verified email can accept an invite.
+  emailVerified?: boolean
 }
 
-// Our own user record, linked to the Firebase account.
+// Who is signed in and which budget they opened. Everyone who shares a budget has the same `id`,
+// which is what every route reads and writes data by.
 export type AuthenticatedUser = {
+  // The budget (a row in users)
   id: string
+  // This person's login to it
+  loginId: string
   firebaseUid: string
   email: string | null
+  emailVerified: boolean
 }
 
 // Checks a sign-in token and returns who it belongs to. Throws if the token is invalid or expired.
 export type VerifyToken = (token: string) => Promise<FirebaseIdentity>
 
-// Looks up the user's record, creating it the first time they sign in.
+// Looks up the budget the person signs in to: on their first sign-in, the one they were invited to,
+// or else a new one of their own.
 export type FindOrCreateUser = (identity: FirebaseIdentity) => Promise<AuthenticatedUser>
 
 // Verifies tokens with Firebase. Only the project ID is needed, not a secret key.
@@ -26,7 +34,7 @@ export function createFirebaseTokenVerifier(projectId: string): VerifyToken {
   const auth = getAuth(initializeApp({ projectId }))
   return async (token) => {
     const decoded = await auth.verifyIdToken(token)
-    return { uid: decoded.uid, email: decoded.email }
+    return { uid: decoded.uid, email: decoded.email, emailVerified: decoded.email_verified === true }
   }
 }
 

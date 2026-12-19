@@ -22,9 +22,23 @@ confirmed by the team). Revisit and update this as the project evolves.
 
 1. The frontend signs the user in with Firebase Auth and receives an ID token.
 2. Every API request sends that token to Express.
-3. Express verifies it with the Firebase Admin SDK and uses the verified Firebase UID to load only
-   that user's data.
-4. PostgreSQL identifies users by Firebase UID — there is no password table.
+3. Express verifies it with the Firebase Admin SDK and uses the verified Firebase UID to find the
+   budget that sign-in opens, and loads only that budget's data.
+4. PostgreSQL links each Firebase UID to a budget in the `logins` table — there is no password table.
+   A budget (still the `users` table) can have more than one login, so a couple can share one.
+
+### Shared budgets — Decided (Dec 2026)
+
+- Anyone using a budget can invite an email from **Share budget** in the ☰ menu. Budget+ sends no
+  email: the person just signs in with a Google account for that address.
+- Only a **verified** Google email can use an invitation. An email can be invited to one budget at
+  a time.
+- On their first sign-in, an invited person joins the budget straight away. Someone who already has
+  a budget sees a banner to join or decline; joining deletes their own budget if nobody else uses it.
+- Everyone who shares a budget is equal: they can change anything, invite, remove others, or leave.
+  The last person can't leave. Someone removed starts a new, empty budget on their next sign-in.
+- Edits aren't merged: if two people change the same thing, the last save wins. Pages show the
+  others' changes when opened or refreshed.
 
 ## Domain rules
 
@@ -106,6 +120,8 @@ unchanged, and the next cycle starts at $100/month.
   and loans with typed-in values), a sandbox forecast (estimated
   paychecks, bills, transfers, and card payoffs up to a chosen date, plus pretend transactions that
   are never saved), and goals for buckets and net worth.
+- **Added Dec 2026:** shared budgets, so two Google accounts (a couple) can sign in to the same
+  budget.
 
 ## Non-functional requirements — Draft
 

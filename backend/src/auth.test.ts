@@ -21,7 +21,7 @@ describe('GET /api/me', () => {
 
     await request(app).get('/api/me').set('Authorization', `Bearer ${VALID_TOKEN}`)
 
-    expect(findOrCreateUser).toHaveBeenCalledWith({ uid: testUser.firebaseUid, email: testUser.email })
+    expect(findOrCreateUser).toHaveBeenCalledWith({ uid: testUser.firebaseUid, email: testUser.email, emailVerified: true })
   })
 
   it('rejects requests without a token', async () => {

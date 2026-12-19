@@ -111,7 +111,7 @@ describe('App', () => {
     renderApp({ user: signedInUser })
     await screen.findByRole('heading', { name: 'Set up your budget' })
 
-    expect(fetch).toHaveBeenCalledWith('/api/me', { headers: { Authorization: 'Bearer test-token' } })
+    expect(fetch).toHaveBeenCalledWith('/api/sharing/received', { headers: { Authorization: 'Bearer test-token' } })
   })
 
   it("shows an error when the dashboard can't load", async () => {

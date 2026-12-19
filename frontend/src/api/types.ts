@@ -5,6 +5,16 @@ export type User = {
   email: string | null
 }
 
+// GET /api/sharing: who signs in to this budget (marking you), and invitations not used yet
+export type Sharing = {
+  members: { id: string; email: string | null; you: boolean }[]
+  invites: { id: string; email: string }[]
+}
+
+// GET /api/sharing/received: an invitation to join someone else's budget. `replacesYourBudget`:
+// nobody else uses yours, so joining deletes it.
+export type ReceivedInvite = { id: string; from: string | null; replacesYourBudget: boolean }
+
 // GET /api/income?month=: a month's income. `sources` are the ones paying that month, each
 // carried over from the month it was last set in (`setIn`); other income is for that month only.
 export type MonthIncome = {

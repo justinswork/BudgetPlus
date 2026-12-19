@@ -7,6 +7,7 @@ import type { CategoryStore } from './categories.ts'
 import type { Config } from './config.ts'
 import type { IncomeStore } from './income.ts'
 import type { PlanStore } from './plan.ts'
+import type { SharingStore } from './sharing.ts'
 import { ConflictError, NotFoundError, ValidationError } from './errors.ts'
 import { createAccountsRouter } from './routes/accounts.ts'
 import { createBackupRouter } from './routes/backup.ts'
@@ -15,6 +16,7 @@ import { createHealthRouter, type DatabaseCheck } from './routes/health.ts'
 import { createIncomeRouter } from './routes/income.ts'
 import { createMeRouter } from './routes/me.ts'
 import { createPlanRouter } from './routes/plan.ts'
+import { createSharingRouter } from './routes/sharing.ts'
 import { createSpendingRouter } from './routes/spending.ts'
 import { createSummaryRouter } from './routes/summary.ts'
 import { createTransactionsRouter } from './routes/transactions.ts'
@@ -32,6 +34,7 @@ export type AppDependencies = {
   summary: SummaryStore
   backup: BackupStore
   plan: PlanStore
+  sharing: SharingStore
 }
 
 // Builds the Express app without starting a server, so tests can call it directly
@@ -57,6 +60,7 @@ export function createApp(config: Pick<Config, 'corsOrigin'>, deps: AppDependenc
   app.use('/api/spending', signedIn, createSpendingRouter(deps.categories, deps.transactions, deps.income))
   app.use('/api/backup', signedIn, createBackupRouter(deps.backup))
   app.use('/api/plan', signedIn, createPlanRouter(deps.plan))
+  app.use('/api/sharing', signedIn, createSharingRouter(deps.sharing))
 
   app.use('/api', (_req, res) => {
     res.status(404).json({ error: 'Not found' })

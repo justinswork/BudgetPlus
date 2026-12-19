@@ -38,12 +38,13 @@ enum AssetKind {
   OWE // a loan, like a mortgage
 }
 
+// One budget and everything in it. Despite the name, it can be shared: each person who signs in to
+// it has a Login, and they all see and change the same data.
 model User {
   id            String         @id @default(uuid()) @db.Uuid
-  // Sign-up and login are handled by Firebase; this links our data to the Firebase account.
-  firebaseUid   String         @unique @map("firebase_uid")
-  email         String?
   createdAt     DateTime       @default(now()) @map("created_at")
+  logins        Login[]
+  invites       Invite[]
   categories    Category[]
   transactions  Transaction[]
   incomeSources IncomeSource[]
@@ -53,6 +54,35 @@ model User {
   assets        Asset[]
 
   @@map("users")
+}
+
+// A Google account that signs in to a budget. Sign-up and login are handled by Firebase; this links
+// the Firebase account to the budget it opens.
+model Login {
+  id          String   @id @default(uuid()) @db.Uuid
+  firebaseUid String   @unique @map("firebase_uid")
+  userId      String   @map("user_id") @db.Uuid
+  email       String?
+  createdAt   DateTime @default(now()) @map("created_at")
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("logins")
+}
+
+// An invitation to share a budget. Whoever signs in with a verified Google account for `email` can
+// join it. An email can be invited to only one budget at a time.
+model Invite {
+  id        String   @id @default(uuid()) @db.Uuid
+  userId    String   @map("user_id") @db.Uuid
+  // Lowercase
+  email     String   @unique
+  // Who sent it, shown to the person invited
+  invitedBy String?  @map("invited_by")
+  createdAt DateTime @default(now()) @map("created_at")
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("invites")
 }
 
 // A bill or expense category. Its name, kind, and bill schedule are the same in every month; its
